@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Tauri build artifacts
+src-tauri/binaries/*.exe
+src-tauri/binaries/*-apple-darwin
+*.db
+*.db-wal
+*.db-shm

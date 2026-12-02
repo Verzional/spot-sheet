@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "spot-deck",
+  "productName": "SpotDeck",
   "version": "0.1.0",
   "identifier": "com.verzional.spot-deck",
   "build": {
@@ -12,9 +12,16 @@
   "app": {
     "windows": [
       {
-        "title": "spot-deck",
-        "width": 800,
-        "height": 600
+        "label": "main",
+        "title": "SpotDeck",
+        "width": 380,
+        "height": 840,
+        "minWidth": 360,
+        "maxWidth": 460,
+        "minHeight": 520,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "resizable": true
       }
     ],
     "security": {
