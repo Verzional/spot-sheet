@@ -1,0 +1,52 @@
+export interface CueLayers {
+  hit: string[];
+  body: string[];
+  move: string[];
+}
+
+export interface Cue {
+  id: string;
+  start_sec: number;
+  end_sec: number;
+  title: string;
+  layers: CueLayers;
+  completed: boolean;
+}
+
+export interface VibeLayers {
+  transient: string[];
+  body: string[];
+  low_end: string[];
+}
+
+export interface ProjectData {
+  id: string;
+  source_key: string;
+  title: string;
+  video_pt_path: string;
+  ref_wav_path: string;
+  ai_mp3_path: string;
+  cues: Cue[];
+  created_at: number;
+}
+
+export type SoundlyDispatchStatus = "sent" | "copied";
+
+export interface SoundlyDispatchResult {
+  status: SoundlyDispatchStatus;
+  query: string;
+}
+
+export type PrepStage =
+  | "downloading"
+  | "probing"
+  | "transcoding"
+  | "spotting"
+  | "ready"
+  | "error";
+
+export interface PrepProgress {
+  stage: PrepStage;
+  message: string;
+  percent?: number;
+}
