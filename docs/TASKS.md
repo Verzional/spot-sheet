@@ -13,8 +13,8 @@
 | **Phase 1** | Contracts, SQLite Cache & AppState | `DONE` | 8 / 8 | `:memory:` SQLite & Serde round-trip tests pass |
 | **Phase 2** | Frameless Shell, Tray, Hotkey & Modals | `DONE` | 7 / 7 | `Alt+Space`, Settings, Toast, & `380×840` layout audit pass |
 | **Phase 3** | Soundly Bridge & Freeform Vibe Search | `DONE` | 7 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
-| **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `NEXT` | 0 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
-| **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `BACKLOG` | 0 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
+| **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `DONE` | 8 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
+| **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `NEXT` | 0 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
 | **Phase 6** | Hardening & Windows NSIS Release CI | `BACKLOG` | 0 / 6 | `tauri.windows.conf.json` CI produces working installer |
 
 **Status Markers:** `[x]` Done · `[~]` In Progress · `[ ]` Todo · `[!]` Blocked
@@ -132,44 +132,44 @@ Goal: Ship immediate standalone value—users can type English, Indonesian, or o
 
 ---
 
-## Phase 4: Media Intake, CFR Transcoding & Native Pro Tools Drag (Flow A) (`NEXT`)
+## Phase 4: Media Intake, CFR Transcoding & Native Pro Tools Drag (Flow A) (`DONE`)
 
 Goal: Download YouTube clips or accept local `.mp4`/`.mov` files, normalize to Pro Tools CFR `DNxHR LB` + `48kHz/24-bit WAV` + `16kHz MP3`, cache in SQLite, and enable native OS file dragging.
 
-- [ ] **P4-01 — Binary Resolution & Process Helpers (`src-tauri/src/services/transcode.rs`)**
+- [x] **P4-01 — Binary Resolution & Process Helpers (`src-tauri/src/services/transcode.rs`)**
   - Implement `resolve_tool` / runner supporting bundled Tauri sidecars (`app.shell().sidecar(...)`) with fallback to system `PATH` (`yt-dlp`, `ffprobe`, `ffmpeg`).
   - Use discrete argument arrays (`args`)—never shell string interpolation—and map missing-binary errors clearly.
 
-- [ ] **P4-02 — YouTube URL Normalization & Project Dir Hashing (`src-tauri/src/services/transcode.rs`)**
+- [x] **P4-02 — YouTube URL Normalization & Project Dir Hashing (`src-tauri/src/services/transcode.rs`)**
   - Normalize YouTube URLs (`youtube.com/watch?v=...`, `youtu.be/...`, `youtube.com/shorts/...`) into stable `source_key` (`yt:<video_id>`) and local files into `file:<sha256_prefix>` + project directory `<app_local_data_dir>/projects/<hash12>/`.
   - **Verify:** Unit tests for URL normalization and `r_frame_rate` rational parsing (`60000/1001`, `24/1`, invalid strings).
 
-- [ ] **P4-03 — Download, Probe & Parallel Transcode Pipeline (`src-tauri/src/services/transcode.rs`)**
+- [x] **P4-03 — Download, Probe & Parallel Transcode Pipeline (`src-tauri/src/services/transcode.rs`)**
   - Emit `prep-progress` events across stages (`downloading` -> `probing` -> `transcoding` -> `spotting` -> `ready` / `error`).
   - Run `yt-dlp`, `ffprobe` (`r_frame_rate`), and parallel `ffmpeg` tasks (`video_PT.mov` DNxHR LB CFR, `ref_48k.wav` 48kHz PCM24, `ai_input.mp3` 16kHz mono 64k).
   - Clean up or retain `source.mp4` consistently as designed and guard against partial output files on failure.
 
-- [ ] **P4-04 — Media Prep Commands & Cache Hit Path (`src-tauri/src/commands/media.rs`)**
+- [x] **P4-04 — Media Prep Commands & Cache Hit Path (`src-tauri/src/commands/media.rs`)**
   - Implement `prep_youtube_clip(url)`, `prep_local_file(file_path)`, and `get_latest_project()`.
   - Check SQLite `projects` by `source_key` + verify output files still exist on disk before returning cached `ProjectData`.
   - Register media commands in `src-tauri/src/lib.rs`.
 
-- [ ] **P4-05 — Local File Drop / Picker Support (`src/components/MediaPrepCard.tsx`, `src-tauri/capabilities/default.json`)**
+- [x] **P4-05 — Local File Drop / Picker Support (`src/components/MediaPrepCard.tsx`, `src-tauri/capabilities/default.json`)**
   - Support pasting a YouTube URL AND dropping a local `.mp4`/`.mov` file onto the intake card (via Tauri window drag-drop listener) or picking a file cleanly.
 
-- [ ] **P4-06 — Media Prep Card & Native OLE Drag Strip (`src/components/MediaPrepCard.tsx`)**
+- [x] **P4-06 — Media Prep Card & Native OLE Drag Strip (`src/components/MediaPrepCard.tsx`)**
   - Build URL/file intake UI, live `onPrepProgress` stage progress bar, project title summary, and draggable export strip (`video_PT.mov` + `ref_48k.wav` badges).
   - Bind `@crabnebula/tauri-plugin-drag` (`startDrag`) on drag initiation with `[project.video_pt_path, project.ref_wav_path]`.
 
-- [ ] **P4-07 — Startup Session Hydration (`src/App.tsx`)**
+- [x] **P4-07 — Startup Session Hydration (`src/App.tsx`)**
   - Call `getLatestProject()` on mount to restore the most recent cached project and cue checklist across restarts.
 
-- [ ] **P4-08 — Phase 4 Gatekeeper & Local Pipeline Smoke Check**
+- [x] **P4-08 — Phase 4 Gatekeeper & Local Pipeline Smoke Check**
   - Run `pnpm verify` and `pnpm audit:ui`; test `prep_local_file` / `prep_youtube_clip` on macOS using Homebrew `yt-dlp` and `ffmpeg`.
 
 ---
 
-## Phase 5: Gemini Audio Spotting, Cue Sheet & Snippet Scrubber (Flow B)
+## Phase 5: Gemini Audio Spotting, Cue Sheet & Snippet Scrubber (Flow B) (`NEXT`)
 
 Goal: Complete the "Pungut-Pungut" workflow—spot `ai_input.mp3` into 8–18 actionable cues, scrub/loop snippets cleanly, and persist completed checkboxes.
 
