@@ -78,3 +78,4 @@ Consult `.agents/rules/` for architectural invariants and empirical post-mortems
 - **Code Review** (`.agents/skills/code-review/SKILL.md`): Adversarial diff/PR checklist across TypeScript, Rust/Tauri IPC, Win32 gating, and UI ergonomics.
 - **Performance Audit** (`.agents/skills/perf-audit/SKILL.md`): Bundle/compile speed, WebAudio/polling/SQLite latency, and deterministic test speed.
 - **Architecture & Spec:** See `docs/ARCHITECTURE.md` and `docs/PRD.md` for full IPC contracts, SQLite schema, and media pipeline details.
+- **Execution Board:** Track active phases and atomic tasks in `docs/TASKS.md`.
