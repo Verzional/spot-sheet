@@ -9,7 +9,14 @@
 
 | ID | Category | Title | Heuristic Summary | Date Added |
 | :--- | :--- | :--- | :--- | :--- |
-| *(none yet)* | — | — | Add `LP-001` upon first empirical post-mortem | — |
+| `LP-001` | Tooling / Deps | Tauri `2.12.x` pin with `tauri-plugin-drag` | Pin `@tauri-apps/api` and `@tauri-apps/cli` to `~2.12.0` while `tauri-plugin-drag` links `gdk-sys 0.18` (conflicts with `tauri 2.13+`) | 2026-12-02 |
+
+---
+
+### LP-001: Tauri `2.12.x` Pin Required by `tauri-plugin-drag` (`gdk-sys` Conflict)
+- **Context / Problem**: Running `pnpm tauri dev` failed with `Error Found version mismatched Tauri packages: tauri (v2.12.7) : @tauri-apps/api (v2.13.0)`. Upgrading Rust `tauri` to `2.13.0` failed Cargo resolution because `tauri v2.13.0` pulls `webkit2gtk v3.0.0` (`gdk-sys v0.19.0`), which conflicts on `links = "gdk-3"` with `tauri-plugin-drag v2.1.1` (`drag` -> `gdk-sys v0.18.x`).
+- **Bad Pattern**: Using caret `"^2"` for `@tauri-apps/api` and `@tauri-apps/cli` in `package.json`, allowing npm to drift to `2.13.x` while Cargo stays locked on `tauri 2.12.x`.
+- **Rule / Good Pattern**: Pin `@tauri-apps/api` and `@tauri-apps/cli` to `~2.12.0` in `package.json` until `tauri-plugin-drag` supports `tauri 2.13+` (`gdk-sys 0.19`).
 
 ---
 
