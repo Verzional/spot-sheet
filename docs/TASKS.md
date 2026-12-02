@@ -12,8 +12,8 @@
 | **Phase 0** | Foundation, Config & Agentic Tooling | `DONE` | 5 / 5 | `pnpm verify` + `pnpm build` + `pnpm audit:ui` green |
 | **Phase 1** | Contracts, SQLite Cache & AppState | `DONE` | 8 / 8 | `:memory:` SQLite & Serde round-trip tests pass |
 | **Phase 2** | Frameless Shell, Tray, Hotkey & Modals | `DONE` | 7 / 7 | `Alt+Space`, Settings, Toast, & `380×840` layout audit pass |
-| **Phase 3** | Soundly Bridge & Freeform Vibe Search | `NEXT` | 0 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
-| **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `BACKLOG` | 0 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
+| **Phase 3** | Soundly Bridge & Freeform Vibe Search | `DONE` | 7 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
+| **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `NEXT` | 0 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
 | **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `BACKLOG` | 0 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
 | **Phase 6** | Hardening & Windows NSIS Release CI | `BACKLOG` | 0 / 6 | `tauri.windows.conf.json` CI produces working installer |
 
@@ -99,40 +99,40 @@ Goal: Deliver the always-on-top studio-dark window shell, `Alt + Space` toggle, 
 
 ---
 
-## Phase 3: Soundly Bridge & Freeform Vibe Search (Flow C) (`NEXT`)
+## Phase 3: Soundly Bridge & Freeform Vibe Search (Flow C) (`DONE`)
 
 Goal: Ship immediate standalone value—users can type English, Indonesian, or onomatopoeia and dispatch UCS queries straight into Soundly.
 
-- [ ] **P3-01 — Cross-Platform Soundly Service (`src-tauri/src/services/win32_soundly.rs`)**
+- [x] **P3-01 — Cross-Platform Soundly Service (`src-tauri/src/services/win32_soundly.rs`)**
   - Under `#[cfg(target_os = "windows")]`: implement `is_soundly_running()` (`CreateToolhelp32Snapshot` matching `Soundly.exe` case-insensitively) and `focus_and_paste_soundly()` (`EnumWindows`, `AttachThreadInput`, `ShowWindow(SW_RESTORE)`, `SetForegroundWindow`, `SendInput` for `Ctrl+F -> Ctrl+A -> Ctrl+V -> Enter` with documented timings).
   - Under `#[cfg(not(target_os = "windows"))]`: return `false` for status check and `{ status: "copied", query }` fallback.
 
-- [ ] **P3-02 — Soundly IPC Commands (`src-tauri/src/commands/soundly.rs`)**
+- [x] **P3-02 — Soundly IPC Commands (`src-tauri/src/commands/soundly.rs`)**
   - Implement `check_soundly_status` and `send_to_soundly(query)` (writes query to OS clipboard via `tauri-plugin-clipboard-manager`, triggers Win32 paste if running, returns `SoundlyDispatchResult`).
   - Register both commands in `src-tauri/src/lib.rs`.
 
-- [ ] **P3-03 — Soundly Status Polling Hook (`src/hooks/useSoundlyStatus.ts`)**
+- [x] **P3-03 — Soundly Status Polling Hook (`src/hooks/useSoundlyStatus.ts`)**
   - Poll `checkSoundlyStatus()` every `3000ms` with an in-flight guard (prevent overlapping polls), immediate initial check, and cleanup on unmount.
 
-- [ ] **P3-04 — Gemini REST Client & Vibe Prompt (`src-tauri/src/services/gemini.rs`)**
+- [x] **P3-04 — Gemini REST Client & Vibe Prompt (`src-tauri/src/services/gemini.rs`)**
   - Implement async `reqwest::Client` (with explicit timeout, `rustls-tls`) calling `gemini-2.5-flash:generateContent` using `responseMimeType: "application/json"` and strict `responseSchema` for `VibeLayers` (`transient`, `body`, `low_end`).
   - Enforce prompt rules: accept EN/ID/onomatopoeia, return 2–3 lowercase English UCS words (`Object + Action/Material`) per pill.
   - Ensure API key is sent in `x-goog-api-key` header (avoid leaking key in URLs/error logs).
   - **Verify:** Unit test JSON response parsing and error mapping against mocked Gemini fixtures.
 
-- [ ] **P3-05 — Vibe Translation Command (`src-tauri/src/commands/ai.rs`)**
+- [x] **P3-05 — Vibe Translation Command (`src-tauri/src/commands/ai.rs`)**
   - Implement `translate_vibe(prompt)` reading stored `gemini_api_key` from `AppState.db` (returning actionable error if key is unset), delegating to `gemini::translate_vibe`, and returning `VibeLayers`.
 
-- [ ] **P3-06 — Vibe Search Bar & 3-Layer Drawer (`src/components/VibeSearchBar.tsx`)**
+- [x] **P3-06 — Vibe Search Bar & 3-Layer Drawer (`src/components/VibeSearchBar.tsx`)**
   - Build pinned search input listening to `onFocusVibeSearch` (`Alt+Space` auto-focus + select), Enter-to-translate loading spinner, clear/collapse toggle, and 3-layer clickable pill cards (`TRANSIENT / HIT`, `BODY / TEXTURE`, `LOW-END / IMPACT`).
   - Clicking any pill invokes `sendToSoundly(pill)` and triggers `Toast`.
 
-- [ ] **P3-07 — Phase 3 Gatekeeper & Flow C Check**
+- [x] **P3-07 — Phase 3 Gatekeeper & Flow C Check**
   - Run `pnpm verify` (confirms `reqwest` unused-dependency warning is gone) and `pnpm audit:ui`.
 
 ---
 
-## Phase 4: Media Intake, CFR Transcoding & Native Pro Tools Drag (Flow A)
+## Phase 4: Media Intake, CFR Transcoding & Native Pro Tools Drag (Flow A) (`NEXT`)
 
 Goal: Download YouTube clips or accept local `.mp4`/`.mov` files, normalize to Pro Tools CFR `DNxHR LB` + `48kHz/24-bit WAV` + `16kHz MP3`, cache in SQLite, and enable native OS file dragging.
 
