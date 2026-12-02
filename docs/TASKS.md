@@ -14,8 +14,8 @@
 | **Phase 2** | Frameless Shell, Tray, Hotkey & Modals | `DONE` | 7 / 7 | `Alt+Space`, Settings, Toast, & `380×840` layout audit pass |
 | **Phase 3** | Soundly Bridge & Freeform Vibe Search | `DONE` | 7 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
 | **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `DONE` | 8 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
-| **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `NEXT` | 0 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
-| **Phase 6** | Hardening & Windows NSIS Release CI | `BACKLOG` | 0 / 6 | `tauri.windows.conf.json` CI produces working installer |
+| **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `DONE` | 7 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
+| **Phase 6** | Hardening & Windows NSIS Release CI | `NEXT` | 0 / 6 | `tauri.windows.conf.json` CI produces working installer |
 
 **Status Markers:** `[x]` Done · `[~]` In Progress · `[ ]` Todo · `[!]` Blocked
 
@@ -169,38 +169,38 @@ Goal: Download YouTube clips or accept local `.mp4`/`.mov` files, normalize to P
 
 ---
 
-## Phase 5: Gemini Audio Spotting, Cue Sheet & Snippet Scrubber (Flow B) (`NEXT`)
+## Phase 5: Gemini Audio Spotting, Cue Sheet & Snippet Scrubber (Flow B) (`DONE`)
 
 Goal: Complete the "Pungut-Pungut" workflow—spot `ai_input.mp3` into 8–18 actionable cues, scrub/loop snippets cleanly, and persist completed checkboxes.
 
-- [ ] **P5-01 — Gemini Audio Spotting (`src-tauri/src/services/gemini.rs`)**
+- [x] **P5-01 — Gemini Audio Spotting (`src-tauri/src/services/gemini.rs`)**
   - Implement `spot_reference_audio(ai_mp3_path, api_key)`: read `ai_input.mp3`, base64-encode as `inlineData` (`mimeType: "audio/mp3"`), enforce structured JSON `responseSchema` for `Vec<Cue>` (8–18 cues, timestamps `start_sec` / `end_sec`, 2-line descriptive title, and `hit`/`body`/`move` UCS query pills).
   - Wire `gemini::spot_reference_audio` into `prep_youtube_clip` and `prep_local_file` after transcoding finishes.
   - **Verify:** Unit tests for cue JSON parsing, timestamp clamping, and ID generation.
 
-- [ ] **P5-02 — Cue Completion Command (`src-tauri/src/commands/ai.rs`)**
+- [x] **P5-02 — Cue Completion Command (`src-tauri/src/commands/ai.rs`)**
   - Implement `toggle_cue_done(project_id, cue_id, completed)` updating `projects.cues_json` via `db::update_cue_completed`.
   - Register in `src-tauri/src/lib.rs`.
 
-- [ ] **P5-03 — Local Audio Asset Access for WebView (`src-tauri/tauri.conf.json` / `src/lib/tauri.ts`)**
+- [x] **P5-03 — Local Audio Asset Access for WebView (`src-tauri/tauri.conf.json` / `src/lib/tauri.ts`)**
   - Enable Tauri v2 `assetProtocol` (`scope` covering `$APPLOCALDATA/projects/**`) or provide a clean audio source resolver so `ai_input.mp3` loads reliably in WebView2 (Windows) and WKWebView (macOS).
 
-- [ ] **P5-04 — Snippet Playback & Loop Hook (`src/hooks/useCueAudio.ts`)**
+- [x] **P5-04 — Snippet Playback & Loop Hook (`src/hooks/useCueAudio.ts`)**
   - Reuse a single audio buffer / element per loaded `ai_mp3_path`; slice playback to `[max(0, start_sec - 0.3), end_sec + 0.5]`.
   - Support play/pause, loop toggle, cue switching, live scrubber position, and full resource cleanup on project switch/unmount.
 
-- [ ] **P5-05 — Interactive Cue Sheet (`src/components/CueList.tsx`)**
+- [x] **P5-05 — Interactive Cue Sheet (`src/components/CueList.tsx`)**
   - Render scrollable cue rows with timestamp badge (`MM:SS.d`), completion checkbox (`toggleCueDone` with optimistic update + rollback on error), 2-line expanded title, inline play button, and grouped clickable Soundly pills (`HIT`, `BODY`, `MOVE`) wired to `sendToSoundly`.
 
-- [ ] **P5-06 — Bottom Audio Scrubber (`src/components/AudioScrubber.tsx`)**
+- [x] **P5-06 — Bottom Audio Scrubber (`src/components/AudioScrubber.tsx`)**
   - Anchor mini-player at bottom of window showing active cue label, snippet time window, play/pause button, loop toggle, and progress scrubber bar (isolated state updates so `CueList` does not re-render every frame).
 
-- [ ] **P5-07 — Phase 5 Gatekeeper & End-to-End Flow Verification**
+- [x] **P5-07 — Phase 5 Gatekeeper & End-to-End Flow Verification**
   - Run `pnpm verify` and `pnpm audit:ui`; test Flow A -> Flow B end-to-end on a sample clip (spotting, looping snippet, sending pills, checking off cues, restarting app to confirm persistence).
 
 ---
 
-## Phase 6: Hardening & Windows NSIS Release CI
+## Phase 6: Hardening & Windows NSIS Release CI (`NEXT`)
 
 Goal: Lock down edge cases, verify cross-platform release packaging on Windows, and ship `v0.1.0`.
 
