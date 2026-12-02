@@ -11,8 +11,8 @@
 | :--- | :--- | :--- | :---: | :--- |
 | **Phase 0** | Foundation, Config & Agentic Tooling | `DONE` | 5 / 5 | `pnpm verify` + `pnpm build` + `pnpm audit:ui` green |
 | **Phase 1** | Contracts, SQLite Cache & AppState | `DONE` | 8 / 8 | `:memory:` SQLite & Serde round-trip tests pass |
-| **Phase 2** | Frameless Shell, Tray, Hotkey & Modals | `NEXT` | 0 / 7 | `Alt+Space`, Settings, Toast, & `380×840` layout audit pass |
-| **Phase 3** | Soundly Bridge & Freeform Vibe Search | `BACKLOG` | 0 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
+| **Phase 2** | Frameless Shell, Tray, Hotkey & Modals | `DONE` | 7 / 7 | `Alt+Space`, Settings, Toast, & `380×840` layout audit pass |
+| **Phase 3** | Soundly Bridge & Freeform Vibe Search | `NEXT` | 0 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
 | **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `BACKLOG` | 0 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
 | **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `BACKLOG` | 0 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
 | **Phase 6** | Hardening & Windows NSIS Release CI | `BACKLOG` | 0 / 6 | `tauri.windows.conf.json` CI produces working installer |
@@ -70,36 +70,36 @@ Goal: Establish the typed IPC boundary, SQLite WAL database, settings storage, a
 
 ---
 
-## Phase 2: Frameless Shell, Tray, Hotkey & Modals (`NEXT`)
+## Phase 2: Frameless Shell, Tray, Hotkey & Modals (`DONE`)
 
 Goal: Deliver the always-on-top studio-dark window shell, `Alt + Space` toggle, system tray menu, Settings modal, and Toast notifications.
 
-- [ ] **P2-01 — Tailwind v4 Studio-Dark Tokens (`src/App.css`)**
+- [x] **P2-01 — Tailwind v4 Studio-Dark Tokens (`src/App.css`)**
   - Define `@theme` / CSS custom properties for background canvas (`#121316`), elevated card surfaces, subtle borders, scrollbar styling, and layer pill tokens (`transient`/`hit`, `body`/`texture`, `low_end`/`move`).
 
-- [ ] **P2-02 — System Tray & Window Toggle Logic (`src-tauri/src/lib.rs`)**
+- [x] **P2-02 — System Tray & Window Toggle Logic (`src-tauri/src/lib.rs`)**
   - Configure Tauri tray icon (`Show / Hide SpotDeck`, `Quit`) and click-to-toggle behavior.
   - Register `Alt + Space` global shortcut using `tauri-plugin-global-shortcut` to toggle visibility; when transitioning hidden -> visible, call `show()` + `set_focus()` and emit `focus-vibe-search`.
 
-- [ ] **P2-03 — Custom Frameless Header (`src/components/HeaderBar.tsx`)**
+- [x] **P2-03 — Custom Frameless Header (`src/components/HeaderBar.tsx`)**
   - Implement compact top bar with `data-tauri-drag-region` on non-interactive surface, Soundly live status indicator pill (`Online` / `Standby`), Always-on-Top pin toggle (`getCurrentWindow().setAlwaysOnTop`), Settings button, `Alt+Space` hint badge, and Hide-to-tray button.
   - Keep all interactive buttons excluded from drag region (`data-tauri-drag-region="false"` or non-drag wrappers).
 
-- [ ] **P2-04 — Settings Modal (`src/components/SettingsModal.tsx`)**
+- [x] **P2-04 — Settings Modal (`src/components/SettingsModal.tsx`)**
   - Build modal for configuring and updating the Gemini 2.5 Flash API key (`getApiKey` / `saveApiKey`), masked input with show/hide toggle, validation feedback, and clear status indicator if key is missing.
 
-- [ ] **P2-05 — Transient Toast Banner (`src/components/Toast.tsx`)**
+- [x] **P2-05 — Transient Toast Banner (`src/components/Toast.tsx`)**
   - Build non-blocking bottom confirmation pill (`"Sent '<query>' to Soundly"` / `"Copied '<query>' to clipboard"` / error alerts) with auto-dismiss timer and clean timer teardown.
 
-- [ ] **P2-06 — Root App Shell (`src/App.tsx`)**
+- [x] **P2-06 — Root App Shell (`src/App.tsx`)**
   - Assemble vertical `380×840` flex-column layout: fixed `HeaderBar`, pinned `VibeSearchBar` slot, `MediaPrepCard` slot, scrollable `CueList` area (`flex-1 min-h-0 overflow-y-auto`), and anchored `AudioScrubber` footer + `SettingsModal` + `Toast`.
 
-- [ ] **P2-07 — Phase 2 UI Visual Audit**
+- [x] **P2-07 — Phase 2 UI Visual Audit**
   - Run `pnpm verify` and `pnpm audit:ui` to verify zero TypeScript/Rust issues, zero runtime errors, and zero horizontal overflow at `380×840` and `360×520`.
 
 ---
 
-## Phase 3: Soundly Bridge & Freeform Vibe Search (Flow C)
+## Phase 3: Soundly Bridge & Freeform Vibe Search (Flow C) (`NEXT`)
 
 Goal: Ship immediate standalone value—users can type English, Indonesian, or onomatopoeia and dispatch UCS queries straight into Soundly.
 
