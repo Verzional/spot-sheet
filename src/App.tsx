@@ -1,17 +1,21 @@
 import { type JSX, useCallback, useEffect, useState } from "react";
-import { Film, ListMusic, Search, Volume2 } from "lucide-react";
+import { Film, ListMusic, Volume2 } from "lucide-react";
 import { HeaderBar } from "@/components/HeaderBar";
 import { SettingsModal } from "@/components/SettingsModal";
 import { Toast, type ToastMessage, type ToastVariant } from "@/components/Toast";
+import { VibeSearchBar } from "@/components/VibeSearchBar";
+import { useSoundlyStatus } from "@/hooks/useSoundlyStatus";
 import {
   getApiKey,
   hideMainWindow,
   saveApiKey,
+  sendToSoundly,
   setWindowAlwaysOnTop,
 } from "@/lib/tauri";
 import "./App.css";
 
 function App(): JSX.Element {
+  const soundlyOnline = useSoundlyStatus();
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -69,10 +73,32 @@ function App(): JSX.Element {
     showToast("Gemini API key saved", "success");
   };
 
+  const handleDispatchSoundly = useCallback(
+    async (query: string): Promise<void> => {
+      try {
+        const result = await sendToSoundly(query);
+        if (result.status === "sent") {
+          showToast(`Sent '${result.query}' to Soundly`, "success");
+        } else {
+          showToast(`Copied '${result.query}' to clipboard`, "info");
+        }
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : typeof err === "string"
+              ? err
+              : "Failed to dispatch query to Soundly.";
+        showToast(message, "error");
+      }
+    },
+    [showToast],
+  );
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-studio-canvas text-studio-text">
       <HeaderBar
-        soundlyOnline={false}
+        soundlyOnline={soundlyOnline}
         alwaysOnTop={alwaysOnTop}
         hasApiKey={Boolean(apiKey)}
         onTogglePin={() => {
@@ -85,18 +111,11 @@ function App(): JSX.Element {
       />
 
       <main className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-3 pt-2.5">
-        {/* Phase 3 slot: Pinned VibeSearchBar */}
-        <section
-          aria-label="Vibe search"
-          className="shrink-0 rounded-xl border border-studio-border bg-studio-surface p-2.5"
-        >
-          <div className="flex items-center gap-2 rounded-lg border border-studio-border-strong bg-studio-canvas px-2.5 py-2 text-xs text-studio-subtle">
-            <Search className="h-3.5 w-3.5 shrink-0 text-studio-muted" />
-            <span className="truncate">
-              Vibe search (EN/ID to UCS) — ready in Phase 3
-            </span>
-          </div>
-        </section>
+        <VibeSearchBar
+          hasApiKey={Boolean(apiKey)}
+          onSelectQuery={handleDispatchSoundly}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
 
         {/* Phase 4 slot: MediaPrepCard */}
         <section

@@ -109,6 +109,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ai::save_api_key,
             commands::ai::get_api_key,
+            commands::ai::translate_vibe,
+            commands::soundly::check_soundly_status,
+            commands::soundly::send_to_soundly,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SpotDeck");
