@@ -1,5 +1,5 @@
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -61,6 +61,19 @@ export async function toggleCueDone(
   completed: boolean,
 ): Promise<void> {
   return invoke<void>("toggle_cue_done", { projectId, cueId, completed });
+}
+
+export async function spotProjectCues(
+  projectId: string,
+): Promise<ProjectData> {
+  return invoke<ProjectData>("spot_project_cues", { projectId });
+}
+
+export function resolveAudioAssetUrl(filePath: string): string {
+  if (!isTauriRuntime()) {
+    return filePath;
+  }
+  return convertFileSrc(filePath);
 }
 
 export async function saveApiKey(apiKey: string): Promise<void> {

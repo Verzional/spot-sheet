@@ -1,5 +1,6 @@
-import { type JSX, useCallback, useEffect, useState } from "react";
-import { ListMusic, Volume2 } from "lucide-react";
+import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
+import { AudioScrubber } from "@/components/AudioScrubber";
+import { CueList } from "@/components/CueList";
 import { HeaderBar } from "@/components/HeaderBar";
 import { MediaPrepCard } from "@/components/MediaPrepCard";
 import { SettingsModal } from "@/components/SettingsModal";
@@ -13,8 +14,10 @@ import {
   saveApiKey,
   sendToSoundly,
   setWindowAlwaysOnTop,
+  spotProjectCues,
+  toggleCueDone,
 } from "@/lib/tauri";
-import type { ProjectData } from "@/types/cue";
+import type { Cue, ProjectData } from "@/types/cue";
 import "./App.css";
 
 function App(): JSX.Element {
@@ -22,6 +25,10 @@ function App(): JSX.Element {
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [project, setProject] = useState<ProjectData | null>(null);
+  const [activeCueId, setActiveCueId] = useState<string | null>(null);
+  const [playTrigger, setPlayTrigger] = useState(0);
+  const [isCuePlaying, setIsCuePlaying] = useState(false);
+  const [spotting, setSpotting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -31,6 +38,12 @@ function App(): JSX.Element {
 
   const dismissToast = useCallback((): void => {
     setToast(null);
+  }, []);
+
+  const applyProject = useCallback((nextProject: ProjectData): void => {
+    setProject(nextProject);
+    setActiveCueId(nextProject.cues[0]?.id ?? null);
+    setIsCuePlaying(false);
   }, []);
 
   useEffect(() => {
@@ -51,7 +64,7 @@ function App(): JSX.Element {
     void getLatestProject()
       .then((latest) => {
         if (active && latest) {
-          setProject(latest);
+          applyProject(latest);
         }
       })
       .catch(() => {
@@ -61,7 +74,14 @@ function App(): JSX.Element {
     return () => {
       active = false;
     };
-  }, [showToast]);
+  }, [applyProject, showToast]);
+
+  const activeCue: Cue | null = useMemo(() => {
+    if (!project || !activeCueId) {
+      return null;
+    }
+    return project.cues.find((cue) => cue.id === activeCueId) ?? null;
+  }, [activeCueId, project]);
 
   const handleTogglePin = async (): Promise<void> => {
     const nextPinned = !alwaysOnTop;
@@ -111,6 +131,74 @@ function App(): JSX.Element {
     [showToast],
   );
 
+  const handleSelectCue = useCallback((cueId: string): void => {
+    setActiveCueId((prev) => (prev === cueId ? null : cueId));
+  }, []);
+
+  const handlePlayCue = useCallback((cueId: string): void => {
+    setActiveCueId(cueId);
+    setPlayTrigger((prev) => prev + 1);
+  }, []);
+
+  const handleToggleCueDone = useCallback(
+    (cueId: string, completed: boolean): void => {
+      if (!project) {
+        return;
+      }
+      const targetProjectId = project.id;
+
+      setProject((prev) => {
+        if (!prev || prev.id !== targetProjectId) {
+          return prev;
+        }
+        return {
+          ...prev,
+          cues: prev.cues.map((cue) =>
+            cue.id === cueId ? { ...cue, completed } : cue,
+          ),
+        };
+      });
+
+      void toggleCueDone(targetProjectId, cueId, completed).catch(() => {
+        setProject((prev) => {
+          if (!prev || prev.id !== targetProjectId) {
+            return prev;
+          }
+          return {
+            ...prev,
+            cues: prev.cues.map((cue) =>
+              cue.id === cueId ? { ...cue, completed: !completed } : cue,
+            ),
+          };
+        });
+        showToast("Failed to save cue completion state.", "error");
+      });
+    },
+    [project, showToast],
+  );
+
+  const handleSpotCues = useCallback(async (): Promise<void> => {
+    if (!project || spotting) {
+      return;
+    }
+    setSpotting(true);
+    try {
+      const spottedProject = await spotProjectCues(project.id);
+      applyProject(spottedProject);
+      showToast(`Spotted ${spottedProject.cues.length} cues`, "success");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === "string"
+            ? err
+            : "Failed to spot reference audio.";
+      showToast(message, "error");
+    } finally {
+      setSpotting(false);
+    }
+  }, [applyProject, project, showToast, spotting]);
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-studio-canvas text-studio-text">
       <HeaderBar
@@ -135,44 +223,31 @@ function App(): JSX.Element {
 
         <MediaPrepCard
           project={project}
-          onProjectReady={setProject}
+          onProjectReady={applyProject}
           onNotify={showToast}
         />
 
-        {/* Phase 5 slot: Scrollable CueList */}
-        <section
-          aria-label="Cue sheet"
-          className="studio-scroll flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl border border-studio-border bg-studio-surface/60 p-3"
-        >
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-studio-border-strong bg-studio-elevated text-studio-muted">
-              <ListMusic className="h-4 w-4" />
-            </div>
-            <p className="text-xs font-medium text-studio-text">
-              {project ? project.title : "No reference loaded"}
-            </p>
-            <p className="max-w-[240px] text-[11px] leading-relaxed text-studio-subtle">
-              {project
-                ? `${project.cues.length} spotted cues loaded — interactive Cue Sheet and audio scrubber arrive in Phase 5.`
-                : "Spotted cues with Soundly UCS pills will appear here once a reference clip is prepped."}
-            </p>
-          </div>
-        </section>
+        <CueList
+          project={project}
+          activeCueId={activeCueId}
+          isPlaying={isCuePlaying}
+          spotting={spotting}
+          hasApiKey={Boolean(apiKey)}
+          onSelectCue={handleSelectCue}
+          onPlayCue={handlePlayCue}
+          onToggleCueDone={handleToggleCueDone}
+          onSelectQuery={handleDispatchSoundly}
+          onSpotCues={handleSpotCues}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
       </main>
 
-      {/* Phase 5 slot: Anchored AudioScrubber */}
-      <footer
-        aria-label="Audio scrubber"
-        className="mt-2.5 flex h-12 shrink-0 items-center justify-between gap-2 border-t border-studio-border bg-studio-surface px-3 text-[11px] text-studio-subtle"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <Volume2 className="h-3.5 w-3.5 shrink-0 text-studio-muted" />
-          <span className="truncate">
-            {project ? `Ready: ${project.title}` : "No cue selected"}
-          </span>
-        </div>
-        <span className="shrink-0 font-mono text-[10px] text-studio-muted">00:00.0</span>
-      </footer>
+      <AudioScrubber
+        aiMp3Path={project?.ai_mp3_path ?? null}
+        activeCue={activeCue}
+        playTrigger={playTrigger}
+        onPlayingChange={setIsCuePlaying}
+      />
 
       <SettingsModal
         isOpen={settingsOpen}
