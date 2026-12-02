@@ -1,5 +1,7 @@
+import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
   PrepProgress,
@@ -7,6 +9,15 @@ import type {
   SoundlyDispatchResult,
   VibeLayers,
 } from "@/types/cue";
+
+// Minimal 1x1 transparent PNG data URI so native OLE/OS drag never fails due to missing icon paths.
+const DRAG_PREVIEW_PNG_DATA_URI =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+export interface FileDropHandlers {
+  onHoverChange?: (hovering: boolean) => void;
+  onDrop: (paths: string[]) => void;
+}
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -80,6 +91,36 @@ export async function hideMainWindow(): Promise<void> {
     return;
   }
   await getCurrentWindow().hide();
+}
+
+export async function startNativeFileDrag(filePaths: string[]): Promise<void> {
+  if (!isTauriRuntime() || filePaths.length === 0) {
+    return;
+  }
+  await startDrag({
+    item: filePaths,
+    icon: DRAG_PREVIEW_PNG_DATA_URI,
+    mode: "copy",
+  });
+}
+
+export async function onFileDrop(
+  handlers: FileDropHandlers,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const payload = event.payload;
+    if (payload.type === "enter" || payload.type === "over") {
+      handlers.onHoverChange?.(true);
+    } else if (payload.type === "drop") {
+      handlers.onHoverChange?.(false);
+      handlers.onDrop(payload.paths);
+    } else {
+      handlers.onHoverChange?.(false);
+    }
+  });
 }
 
 export async function onFocusVibeSearch(

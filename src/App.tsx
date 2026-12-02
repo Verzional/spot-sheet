@@ -1,23 +1,27 @@
 import { type JSX, useCallback, useEffect, useState } from "react";
-import { Film, ListMusic, Volume2 } from "lucide-react";
+import { ListMusic, Volume2 } from "lucide-react";
 import { HeaderBar } from "@/components/HeaderBar";
+import { MediaPrepCard } from "@/components/MediaPrepCard";
 import { SettingsModal } from "@/components/SettingsModal";
 import { Toast, type ToastMessage, type ToastVariant } from "@/components/Toast";
 import { VibeSearchBar } from "@/components/VibeSearchBar";
 import { useSoundlyStatus } from "@/hooks/useSoundlyStatus";
 import {
   getApiKey,
+  getLatestProject,
   hideMainWindow,
   saveApiKey,
   sendToSoundly,
   setWindowAlwaysOnTop,
 } from "@/lib/tauri";
+import type { ProjectData } from "@/types/cue";
 import "./App.css";
 
 function App(): JSX.Element {
   const soundlyOnline = useSoundlyStatus();
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
+  const [project, setProject] = useState<ProjectData | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -31,6 +35,7 @@ function App(): JSX.Element {
 
   useEffect(() => {
     let active = true;
+
     void getApiKey()
       .then((stored) => {
         if (active) {
@@ -42,6 +47,17 @@ function App(): JSX.Element {
           showToast("Unable to load saved settings.", "error");
         }
       });
+
+    void getLatestProject()
+      .then((latest) => {
+        if (active && latest) {
+          setProject(latest);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: startup continues cleanly without a restored project.
+      });
+
     return () => {
       active = false;
     };
@@ -117,26 +133,11 @@ function App(): JSX.Element {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {/* Phase 4 slot: MediaPrepCard */}
-        <section
-          aria-label="Media prep"
-          className="shrink-0 rounded-xl border border-studio-border bg-studio-surface p-2.5"
-        >
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <div className="flex min-w-0 items-center gap-2 text-studio-muted">
-              <Film className="h-3.5 w-3.5 shrink-0 text-layer-hit" />
-              <span className="truncate font-medium text-studio-text">
-                Media Intake &amp; CFR Prep
-              </span>
-            </div>
-            <span className="shrink-0 rounded bg-studio-elevated px-1.5 py-0.5 font-mono text-[10px] text-studio-muted">
-              DNxHR + 48k
-            </span>
-          </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-studio-subtle">
-            Paste a YouTube link or drop a local clip to generate Pro Tools assets.
-          </p>
-        </section>
+        <MediaPrepCard
+          project={project}
+          onProjectReady={setProject}
+          onNotify={showToast}
+        />
 
         {/* Phase 5 slot: Scrollable CueList */}
         <section
@@ -147,9 +148,13 @@ function App(): JSX.Element {
             <div className="flex h-9 w-9 items-center justify-center rounded-full border border-studio-border-strong bg-studio-elevated text-studio-muted">
               <ListMusic className="h-4 w-4" />
             </div>
-            <p className="text-xs font-medium text-studio-text">No reference loaded</p>
+            <p className="text-xs font-medium text-studio-text">
+              {project ? project.title : "No reference loaded"}
+            </p>
             <p className="max-w-[240px] text-[11px] leading-relaxed text-studio-subtle">
-              Spotted cues with Soundly UCS pills will appear here once a reference clip is prepped.
+              {project
+                ? `${project.cues.length} spotted cues loaded — interactive Cue Sheet and audio scrubber arrive in Phase 5.`
+                : "Spotted cues with Soundly UCS pills will appear here once a reference clip is prepped."}
             </p>
           </div>
         </section>
@@ -162,7 +167,9 @@ function App(): JSX.Element {
       >
         <div className="flex min-w-0 items-center gap-2">
           <Volume2 className="h-3.5 w-3.5 shrink-0 text-studio-muted" />
-          <span className="truncate">No cue selected</span>
+          <span className="truncate">
+            {project ? `Ready: ${project.title}` : "No cue selected"}
+          </span>
         </div>
         <span className="shrink-0 font-mono text-[10px] text-studio-muted">00:00.0</span>
       </footer>
