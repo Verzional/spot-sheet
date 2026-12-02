@@ -110,6 +110,9 @@ pub fn run() {
             commands::ai::save_api_key,
             commands::ai::get_api_key,
             commands::ai::translate_vibe,
+            commands::media::prep_youtube_clip,
+            commands::media::prep_local_file,
+            commands::media::get_latest_project,
             commands::soundly::check_soundly_status,
             commands::soundly::send_to_soundly,
         ])
