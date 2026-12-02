@@ -97,6 +97,20 @@ impl Database {
         .transpose()
     }
 
+    pub fn find_project_by_id(&self, project_id: &str) -> Result<Option<ProjectData>, String> {
+        let conn = self.lock_conn()?;
+        conn.query_row(
+            "SELECT id, source_key, title, video_pt_path, ref_wav_path, ai_mp3_path, cues_json, created_at
+             FROM projects
+             WHERE id = ?1",
+            params![project_id],
+            row_to_project,
+        )
+        .optional()
+        .map_err(|err| format!("Failed to query project by id: {err}"))?
+        .transpose()
+    }
+
     pub fn upsert_project(&self, project: &ProjectData) -> Result<(), String> {
         let cues_json = serde_json::to_string(&project.cues)
             .map_err(|err| format!("Failed to serialize project cues: {err}"))?;
@@ -304,6 +318,16 @@ mod tests {
             .expect("cache lookup")
             .expect("cache hit");
         assert_eq!(hit, older);
+
+        let by_id = db
+            .find_project_by_id("proj-older")
+            .expect("id lookup")
+            .expect("id hit");
+        assert_eq!(by_id, older);
+        assert_eq!(
+            db.find_project_by_id("proj-missing").expect("id miss"),
+            None
+        );
 
         let latest = db
             .get_latest_project()

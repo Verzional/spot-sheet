@@ -110,6 +110,8 @@ pub fn run() {
             commands::ai::save_api_key,
             commands::ai::get_api_key,
             commands::ai::translate_vibe,
+            commands::ai::toggle_cue_done,
+            commands::ai::spot_project_cues,
             commands::media::prep_youtube_clip,
             commands::media::prep_local_file,
             commands::media::get_latest_project,

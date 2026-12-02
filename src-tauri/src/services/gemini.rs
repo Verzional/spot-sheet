@@ -1,15 +1,18 @@
 use std::collections::HashSet;
+use std::path::Path;
 use std::time::Duration;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::models::VibeLayers;
+use crate::models::{Cue, CueLayers, VibeLayers};
 
 const GEMINI_ENDPOINT: &str =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 const REQUEST_TIMEOUT_SECS: u64 = 30;
+const SPOTTING_TIMEOUT_SECS: u64 = 60;
 
 const VIBE_SYSTEM_PROMPT: &str = r#"You are a supervising sound designer translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud search queries using Universal Category System (UCS) conventions.
 
@@ -53,9 +56,40 @@ struct GeminiErrorDetail {
     message: Option<String>,
 }
 
-pub fn build_http_client() -> Result<Client, String> {
+const SPOTTING_SYSTEM_PROMPT: &str = r#"You are a supervising sound editor spotting a reference audio clip for sound redesign in Avid Pro Tools and Soundly Cloud.
+
+Listen to the entire clip and segment it into 8 to 18 actionable chronological sound cues (avoid noisy micro-events under 0.25s unless they are distinct sharp hits).
+
+For each cue return:
+- start_sec: float start time in seconds (>= 0.0)
+- end_sec: float end time in seconds (> start_sec)
+- title: concise 2-line style descriptive label summarizing the sound event
+- layers: Soundly Cloud UCS search queries grouped into:
+  - hit: 1 to 2 sharp transient/impact queries
+  - body: 1 to 2 main resonant material/texture queries
+  - move: 1 to 2 movement/whoosh/foley tail queries
+
+Rules:
+- Every query pill MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "metal sword draw", "heavy cloth whoosh", "deep sub impact").
+- Return valid JSON strictly matching the response schema."#;
+
+#[derive(Debug, Deserialize)]
+struct RawSpottingPayload {
+    cues: Vec<RawSpottedCue>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawSpottedCue {
+    id: Option<String>,
+    start_sec: f64,
+    end_sec: f64,
+    title: String,
+    layers: CueLayers,
+}
+
+pub fn build_http_client(timeout_secs: u64) -> Result<Client, String> {
     Client::builder()
-        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .timeout(Duration::from_secs(timeout_secs))
         .build()
         .map_err(|err| format!("Failed to initialize HTTP client: {err}"))
 }
@@ -174,19 +208,12 @@ fn vibe_request_payload(prompt: &str) -> Value {
     })
 }
 
-pub async fn translate_vibe(api_key: &str, prompt: &str) -> Result<VibeLayers, String> {
-    let trimmed_prompt = prompt.trim();
-    if trimmed_prompt.is_empty() {
-        return Err("Describe a sound before searching.".to_string());
-    }
-
-    let client = build_http_client()?;
-    let payload = vibe_request_payload(trimmed_prompt);
-
+async fn post_gemini_json(api_key: &str, timeout_secs: u64, payload: &Value) -> Result<String, String> {
+    let client = build_http_client(timeout_secs)?;
     let response = client
         .post(GEMINI_ENDPOINT)
         .header("x-goog-api-key", api_key)
-        .json(&payload)
+        .json(payload)
         .send()
         .await
         .map_err(|err| {
@@ -207,7 +234,145 @@ pub async fn translate_vibe(api_key: &str, prompt: &str) -> Result<VibeLayers, S
         return Err(map_gemini_http_error(status, &body));
     }
 
+    Ok(body)
+}
+
+pub async fn translate_vibe(api_key: &str, prompt: &str) -> Result<VibeLayers, String> {
+    let trimmed_prompt = prompt.trim();
+    if trimmed_prompt.is_empty() {
+        return Err("Describe a sound before searching.".to_string());
+    }
+
+    let payload = vibe_request_payload(trimmed_prompt);
+    let body = post_gemini_json(api_key, REQUEST_TIMEOUT_SECS, &payload).await?;
     parse_vibe_response_body(&body)
+}
+
+pub fn parse_spotting_response_body(body: &str) -> Result<Vec<Cue>, String> {
+    let raw_json = extract_candidate_text(body)?;
+    let parsed: RawSpottingPayload = serde_json::from_str(&raw_json)
+        .map_err(|err| format!("Failed to parse Gemini cue spotting JSON: {err}"))?;
+
+    let mut cues: Vec<Cue> = parsed
+        .cues
+        .into_iter()
+        .filter_map(|raw| {
+            let title = raw.title.split_whitespace().collect::<Vec<_>>().join(" ");
+            if title.is_empty() {
+                return None;
+            }
+            let start_sec = if raw.start_sec.is_finite() {
+                raw.start_sec.max(0.0)
+            } else {
+                0.0
+            };
+            let end_sec = if raw.end_sec.is_finite() {
+                raw.end_sec.max(start_sec + 0.25)
+            } else {
+                start_sec + 1.0
+            };
+            let id = raw
+                .id
+                .map(|val| val.trim().to_string())
+                .filter(|val| !val.is_empty())
+                .unwrap_or_default();
+
+            Some(Cue {
+                id,
+                start_sec,
+                end_sec,
+                title,
+                layers: CueLayers {
+                    hit: sanitize_pill_list(raw.layers.hit),
+                    body: sanitize_pill_list(raw.layers.body),
+                    movement: sanitize_pill_list(raw.layers.movement),
+                },
+                completed: false,
+            })
+        })
+        .collect();
+
+    if cues.is_empty() {
+        return Err("Gemini returned no actionable audio cues for this clip.".to_string());
+    }
+
+    cues.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
+    for (idx, cue) in cues.iter_mut().enumerate() {
+        if cue.id.is_empty() {
+            cue.id = format!("cue-{:02}", idx + 1);
+        }
+    }
+
+    Ok(cues)
+}
+
+fn spotting_request_payload(encoded_audio_b64: &str) -> Value {
+    json!({
+        "systemInstruction": {
+            "parts": [{ "text": SPOTTING_SYSTEM_PROMPT }]
+        },
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "inlineData": {
+                            "mimeType": "audio/mp3",
+                            "data": encoded_audio_b64
+                        }
+                    },
+                    {
+                        "text": "Spot this reference audio into chronological sound design cues with Soundly UCS queries."
+                    }
+                ]
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.2,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "required": ["cues"],
+                "properties": {
+                    "cues": {
+                        "type": "ARRAY",
+                        "items": {
+                            "type": "OBJECT",
+                            "required": ["start_sec", "end_sec", "title", "layers"],
+                            "properties": {
+                                "start_sec": { "type": "NUMBER" },
+                                "end_sec": { "type": "NUMBER" },
+                                "title": { "type": "STRING" },
+                                "layers": {
+                                    "type": "OBJECT",
+                                    "required": ["hit", "body", "move"],
+                                    "properties": {
+                                        "hit": { "type": "ARRAY", "items": { "type": "STRING" } },
+                                        "body": { "type": "ARRAY", "items": { "type": "STRING" } },
+                                        "move": { "type": "ARRAY", "items": { "type": "STRING" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+pub async fn spot_reference_audio(api_key: &str, ai_mp3_path: &Path) -> Result<Vec<Cue>, String> {
+    let bytes = tokio::fs::read(ai_mp3_path)
+        .await
+        .map_err(|err| format!("Failed to read prepared audio for spotting: {err}"))?;
+    if bytes.is_empty() {
+        return Err("Prepared reference audio file is empty.".to_string());
+    }
+
+    let encoded = BASE64_STANDARD.encode(&bytes);
+    let payload = spotting_request_payload(&encoded);
+    let body = post_gemini_json(api_key, SPOTTING_TIMEOUT_SECS, &payload).await?;
+    parse_spotting_response_body(&body)
 }
 
 #[cfg(test)]
@@ -252,5 +417,49 @@ mod tests {
         );
         assert!(server_msg.contains("400"));
         assert!(server_msg.contains("Invalid schema"));
+    }
+
+    #[test]
+    fn parse_spotting_response_clamps_sorts_normalizes_and_assigns_ids() {
+        let body = r#"{
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": "{\"cues\":[{\"start_sec\":5.2,\"end_sec\":4.1,\"title\":\"Sword  unsheathe ring\",\"layers\":{\"hit\":[\"Metal Ring Sharp\",\"metal ring sharp\"],\"body\":[\"Sword Draw Scrape\"],\"move\":[\"Heavy Cloth Whoosh\"]}},{\"start_sec\":-1.0,\"end_sec\":0.0,\"title\":\"Opening sub boom\",\"layers\":{\"hit\":[],\"body\":[\"Room Tone Dark\"],\"move\":[\"Deep Sub Boom\"]}},{\"start_sec\":2.0,\"end_sec\":3.0,\"title\":\"   \",\"layers\":{\"hit\":[],\"body\":[],\"move\":[]}}]}"
+                    }]
+                }
+            }]
+        }"#;
+
+        let cues = parse_spotting_response_body(body).expect("parse spotting payload");
+        assert_eq!(cues.len(), 2);
+
+        assert_eq!(cues[0].id, "cue-01");
+        assert_eq!(cues[0].start_sec, 0.0);
+        assert_eq!(cues[0].end_sec, 0.25);
+        assert_eq!(cues[0].title, "Opening sub boom");
+        assert!(!cues[0].completed);
+
+        assert_eq!(cues[1].id, "cue-02");
+        assert_eq!(cues[1].start_sec, 5.2);
+        assert_eq!(cues[1].end_sec, 5.45);
+        assert_eq!(cues[1].title, "Sword unsheathe ring");
+        assert_eq!(cues[1].layers.hit, vec!["metal ring sharp"]);
+        assert_eq!(cues[1].layers.body, vec!["sword draw scrape"]);
+        assert_eq!(cues[1].layers.movement, vec!["heavy cloth whoosh"]);
+    }
+
+    #[test]
+    fn parse_spotting_response_rejects_empty_cues() {
+        let body = r#"{
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": "{\"cues\":[]}"
+                    }]
+                }
+            }]
+        }"#;
+        assert!(parse_spotting_response_body(body).is_err());
     }
 }

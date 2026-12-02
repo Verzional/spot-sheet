@@ -1,7 +1,11 @@
+use std::path::Path;
+
 use tauri::{AppHandle, State};
 
 use crate::AppState;
+use crate::commands::ai::optional_api_key;
 use crate::models::{PrepStage, ProjectData};
+use crate::services::gemini;
 use crate::services::transcode::{self, TranscodeArtifacts};
 
 fn project_from_artifacts(artifacts: TranscodeArtifacts) -> ProjectData {
@@ -15,6 +19,43 @@ fn project_from_artifacts(artifacts: TranscodeArtifacts) -> ProjectData {
         cues: Vec::new(),
         created_at: artifacts.created_at,
     }
+}
+
+async fn spot_and_persist_project(
+    app: &AppHandle,
+    state: &AppState,
+    mut project: ProjectData,
+) -> Result<ProjectData, String> {
+    // Save transcoded paths immediately so a spotting error or missing key doesn't lose media work.
+    state.db.upsert_project(&project)?;
+
+    let maybe_key = optional_api_key(&state.db)?;
+    if let Some(api_key) = maybe_key {
+        transcode::emit_progress(
+            app,
+            PrepStage::Spotting,
+            "Spotting cues with Gemini 2.5 Flash...",
+            Some(80),
+        );
+        match gemini::spot_reference_audio(&api_key, Path::new(&project.ai_mp3_path)).await {
+            Ok(cues) => {
+                project.cues = cues;
+                state.db.upsert_project(&project)?;
+            }
+            Err(err) => {
+                transcode::emit_progress(app, PrepStage::Error, err.clone(), None);
+                return Err(err);
+            }
+        }
+    }
+
+    transcode::emit_progress(
+        app,
+        PrepStage::Ready,
+        "Pro Tools assets ready to drag",
+        Some(100),
+    );
+    Ok(project)
 }
 
 #[tauri::command]
@@ -32,6 +73,9 @@ pub async fn prep_youtube_clip(
             &cached.ai_mp3_path,
         )
     {
+        if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
+            return spot_and_persist_project(&app, &state, cached).await;
+        }
         transcode::emit_progress(&app, PrepStage::Ready, "Loaded cached project", Some(100));
         return Ok(cached);
     }
@@ -53,14 +97,7 @@ pub async fn prep_youtube_clip(
     };
 
     let project = project_from_artifacts(artifacts);
-    state.db.upsert_project(&project)?;
-    transcode::emit_progress(
-        &app,
-        PrepStage::Ready,
-        "Pro Tools assets ready to drag",
-        Some(100),
-    );
-    Ok(project)
+    spot_and_persist_project(&app, &state, project).await
 }
 
 #[tauri::command]
@@ -83,6 +120,9 @@ pub async fn prep_local_file(
             &cached.ai_mp3_path,
         )
     {
+        if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
+            return spot_and_persist_project(&app, &state, cached).await;
+        }
         transcode::emit_progress(&app, PrepStage::Ready, "Loaded cached project", Some(100));
         return Ok(cached);
     }
@@ -97,14 +137,7 @@ pub async fn prep_local_file(
         };
 
     let project = project_from_artifacts(artifacts);
-    state.db.upsert_project(&project)?;
-    transcode::emit_progress(
-        &app,
-        PrepStage::Ready,
-        "Pro Tools assets ready to drag",
-        Some(100),
-    );
-    Ok(project)
+    spot_and_persist_project(&app, &state, project).await
 }
 
 #[tauri::command]
