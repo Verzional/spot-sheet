@@ -15,7 +15,7 @@
 | **Phase 3** | Soundly Bridge & Freeform Vibe Search | `DONE` | 7 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
 | **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `DONE` | 8 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
 | **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `DONE` | 7 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
-| **Phase 6** | Hardening & Windows NSIS Release CI | `IN PROGRESS` | 4 / 6 | `tauri.release-windows.conf.json` CI produces working installer |
+| **Phase 6** | Hardening & Windows NSIS Release CI | `IN PROGRESS` | 5 / 6 | `tauri.release-windows.conf.json` CI produces working installer |
 
 **Status Markers:** `[x]` Done · `[~]` In Progress · `[ ]` Todo · `[!]` Blocked
 
@@ -222,5 +222,5 @@ Goal: Lock down edge cases, verify cross-platform release packaging on Windows, 
     - Clicking a pill pastes into running `Soundly.exe` (`Ctrl+F -> Ctrl+A -> Ctrl+V -> Enter`).
     - Dragging `video_PT.mov` + `ref_48k.wav` onto Avid Pro Tools timeline drops both tracks in frame-accurate sync.
 
-- [ ] **P6-06 — Release Tag & Changelog Cut**
+- [x] **P6-06 — Release Tag & Changelog Cut**
   - Run `pnpm changelog`, promote `[Unreleased]` -> `[0.1.0]` in `CHANGELOG.md`, and tag `v0.1.0`.
