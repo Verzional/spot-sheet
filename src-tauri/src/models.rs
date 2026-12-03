@@ -2,10 +2,59 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CueLayers {
+    #[serde(default)]
     pub hit: Vec<String>,
+    #[serde(default)]
     pub body: Vec<String>,
-    #[serde(rename = "move")]
+    #[serde(rename = "move", default)]
     pub movement: Vec<String>,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SpottingCategories {
+    #[serde(default = "default_true")]
+    pub sfx: bool,
+    #[serde(default = "default_true")]
+    pub foley: bool,
+    #[serde(default = "default_true")]
+    pub bg: bool,
+}
+
+impl Default for SpottingCategories {
+    fn default() -> Self {
+        Self {
+            sfx: true,
+            foley: true,
+            bg: true,
+        }
+    }
+}
+
+impl SpottingCategories {
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.sfx && !self.foley && !self.bg {
+            return Err("Select at least one spotting pass (SFX, Foley, or BG).".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn enabled_labels(&self) -> Vec<&'static str> {
+        let mut labels = Vec::new();
+        if self.sfx {
+            labels.push("SFX");
+        }
+        if self.foley {
+            labels.push("Foley");
+        }
+        if self.bg {
+            labels.push("BG");
+        }
+        labels
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -17,6 +66,15 @@ pub struct Cue {
     pub layers: CueLayers,
     #[serde(default)]
     pub completed: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum VibeMode {
+    #[default]
+    Sfx,
+    Foley,
+    Bg,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -176,5 +234,48 @@ mod tests {
         let with_pct_json =
             serde_json::to_string(&progress_with_percent).expect("serialize progress with percent");
         assert!(with_pct_json.contains("\"percent\":65"));
+    }
+
+    #[test]
+    fn spotting_categories_default_validate_and_deserialize() {
+        let defaults = SpottingCategories::default();
+        assert!(defaults.sfx && defaults.foley && defaults.bg);
+        assert!(defaults.validate().is_ok());
+        assert_eq!(defaults.enabled_labels(), vec!["SFX", "Foley", "BG"]);
+
+        let none = SpottingCategories {
+            sfx: false,
+            foley: false,
+            bg: false,
+        };
+        assert!(none.validate().is_err());
+
+        let partial: SpottingCategories = serde_json::from_str("{}").expect("default bools");
+        assert_eq!(partial, defaults);
+    }
+
+    #[test]
+    fn cue_layers_defaults_omitted_arrays_to_empty() {
+        let decoded: CueLayers =
+            serde_json::from_str(r#"{"body":["rain city street"]}"#).expect("bg cue layers");
+        assert!(decoded.hit.is_empty());
+        assert_eq!(decoded.body, vec!["rain city street"]);
+        assert!(decoded.movement.is_empty());
+    }
+
+    #[test]
+    fn vibe_mode_defaults_to_sfx_and_round_trips_snake_case() {
+        assert_eq!(VibeMode::default(), VibeMode::Sfx);
+
+        for (variant, expected_json) in [
+            (VibeMode::Sfx, "\"sfx\""),
+            (VibeMode::Foley, "\"foley\""),
+            (VibeMode::Bg, "\"bg\""),
+        ] {
+            let encoded = serde_json::to_string(&variant).expect("serialize vibe mode");
+            assert_eq!(encoded, expected_json);
+            let decoded: VibeMode = serde_json::from_str(&encoded).expect("deserialize vibe mode");
+            assert_eq!(decoded, variant);
+        }
     }
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::models::{GeminiModelOption, PrepStage, ProjectData, VibeLayers};
+use crate::models::{GeminiModelOption, PrepStage, ProjectData, SpottingCategories, VibeLayers, VibeMode};
 use crate::services::db::{Database, SETTING_GEMINI_API_KEY, SETTING_GEMINI_MODEL};
 use crate::services::{gemini, transcode};
 
@@ -101,6 +101,7 @@ pub async fn list_gemini_models(
 pub async fn translate_vibe(
     state: State<'_, AppState>,
     prompt: String,
+    mode: Option<VibeMode>,
 ) -> Result<VibeLayers, String> {
     let trimmed = prompt.trim();
     if trimmed.is_empty() {
@@ -108,7 +109,7 @@ pub async fn translate_vibe(
     }
     let api_key = require_api_key(&state.db)?;
     let model = get_selected_model(&state.db)?;
-    gemini::translate_vibe(&api_key, &model, trimmed).await
+    gemini::translate_vibe(&api_key, &model, trimmed, mode.unwrap_or_default()).await
 }
 
 #[tauri::command]
@@ -126,11 +127,15 @@ pub async fn spot_project_cues(
     app: AppHandle,
     state: State<'_, AppState>,
     project_id: String,
+    categories: Option<SpottingCategories>,
 ) -> Result<ProjectData, String> {
     let pid = project_id.trim();
     if pid.is_empty() {
         return Err("Project ID is required for audio spotting.".to_string());
     }
+
+    let categories = categories.unwrap_or_default();
+    categories.validate()?;
 
     let api_key = require_api_key(&state.db)?;
     let model = get_selected_model(&state.db)?;
@@ -143,10 +148,11 @@ pub async fn spot_project_cues(
         return Err("Prepared reference audio (ai_input.mp3) is missing on disk.".to_string());
     }
 
+    let passes_label = categories.enabled_labels().join("/");
     transcode::emit_progress(
         &app,
         PrepStage::Spotting,
-        format!("Spotting cues with {model}..."),
+        format!("Spotting {passes_label} with {model}..."),
         Some(80),
     );
 
@@ -154,6 +160,7 @@ pub async fn spot_project_cues(
         &api_key,
         &model,
         Path::new(&project.ai_mp3_path),
+        categories,
     )
     .await
     {

@@ -9,7 +9,9 @@ import {
   type PrepProgress,
   type ProjectData,
   type SoundlyDispatchResult,
+  type SpottingCategories,
   type VibeLayers,
+  type VibeMode,
 } from "@/types/cue";
 
 // Minimal 1x1 transparent PNG data URI so native OLE/OS drag never fails due to missing icon paths.
@@ -38,16 +40,34 @@ export async function sendToSoundly(
   return invoke<SoundlyDispatchResult>("send_to_soundly", { query });
 }
 
-export async function translateVibe(prompt: string): Promise<VibeLayers> {
-  return invoke<VibeLayers>("translate_vibe", { prompt });
+export async function translateVibe(
+  prompt: string,
+  mode?: VibeMode,
+): Promise<VibeLayers> {
+  return invoke<VibeLayers>("translate_vibe", {
+    prompt,
+    mode: mode ?? null,
+  });
 }
 
-export async function prepYoutubeClip(url: string): Promise<ProjectData> {
-  return invoke<ProjectData>("prep_youtube_clip", { url });
+export async function prepYoutubeClip(
+  url: string,
+  categories?: SpottingCategories,
+): Promise<ProjectData> {
+  return invoke<ProjectData>("prep_youtube_clip", {
+    url,
+    categories: categories ?? null,
+  });
 }
 
-export async function prepLocalFile(filePath: string): Promise<ProjectData> {
-  return invoke<ProjectData>("prep_local_file", { filePath });
+export async function prepLocalFile(
+  filePath: string,
+  categories?: SpottingCategories,
+): Promise<ProjectData> {
+  return invoke<ProjectData>("prep_local_file", {
+    filePath,
+    categories: categories ?? null,
+  });
 }
 
 export async function getLatestProject(): Promise<ProjectData | null> {
@@ -67,8 +87,12 @@ export async function toggleCueDone(
 
 export async function spotProjectCues(
   projectId: string,
+  categories?: SpottingCategories,
 ): Promise<ProjectData> {
-  return invoke<ProjectData>("spot_project_cues", { projectId });
+  return invoke<ProjectData>("spot_project_cues", {
+    projectId,
+    categories: categories ?? null,
+  });
 }
 
 export function resolveAudioAssetUrl(filePath: string): string {
@@ -80,7 +104,7 @@ export function resolveAudioAssetUrl(filePath: string): string {
 
 export async function saveApiKey(apiKey: string): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new Error("API key storage requires the SpotDeck desktop runtime.");
+    throw new Error("API key storage requires the SpotSheet desktop runtime.");
   }
   return invoke<void>("save_api_key", { apiKey });
 }
@@ -101,7 +125,7 @@ export async function getGeminiModel(): Promise<string> {
 
 export async function saveGeminiModel(model: string): Promise<string> {
   if (!isTauriRuntime()) {
-    throw new Error("Model configuration requires the SpotDeck desktop runtime.");
+    throw new Error("Model configuration requires the SpotSheet desktop runtime.");
   }
   return invoke<string>("save_gemini_model", { model });
 }

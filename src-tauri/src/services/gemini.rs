@@ -7,7 +7,7 @@ use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::models::{Cue, CueLayers, GeminiModelOption, VibeLayers};
+use crate::models::{Cue, CueLayers, GeminiModelOption, SpottingCategories, VibeLayers, VibeMode};
 
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 const GEMINI_MODELS_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -15,9 +15,11 @@ const REQUEST_TIMEOUT_SECS: u64 = 30;
 const SPOTTING_TIMEOUT_SECS: u64 = 60;
 const MAX_INLINE_AUDIO_BYTES: usize = 14 * 1024 * 1024;
 
-const VIBE_SYSTEM_PROMPT: &str = r#"You are a supervising sound designer translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud search queries using Universal Category System (UCS) conventions.
+pub fn build_vibe_system_prompt(mode: VibeMode) -> &'static str {
+    match mode {
+        VibeMode::Sfx => r#"You are a supervising sound designer translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud SFX search queries using Universal Category System (UCS) conventions.
 
-Decompose the requested sound into three acoustic layers:
+Decompose the requested SFX into three acoustic layers:
 1. transient: sharp attack, impact, click, snap, hit, or onset textures.
 2. body: main resonant material, texture, friction, mechanical movement, or mid-range character.
 3. low_end: sub-bass weight, rumble, thud, boom, or deep resonance.
@@ -25,7 +27,31 @@ Decompose the requested sound into three acoustic layers:
 Rules:
 - Return 3 to 4 search queries per layer.
 - Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "metal door slam", "iron hinge scrape", "deep sub thud").
-- Do not include Indonesian words, punctuation, numbering, or explanations."#;
+- Do not include Indonesian words, punctuation, numbering, or explanations."#,
+        VibeMode::Foley => r#"You are a supervising foley artist translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud Foley search queries using Universal Category System (UCS) conventions.
+
+Decompose the requested foley performance into three layers:
+1. transient: contact and attack detail (footstep heel/toe, grab, tap, latch, snap, hand impact).
+2. body: core surface and material texture (cloth rub, leather creak, wood floor, prop handling).
+3. low_end: movement and tail weight (body shift, cloth rustle tail, step weight, breath/effort).
+
+Rules:
+- Return 3 to 4 search queries per layer.
+- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "leather shoe step", "heavy cloth rub", "body fall thud").
+- Do not include Indonesian words, punctuation, numbering, or explanations."#,
+        VibeMode::Bg => r#"You are a supervising background and ambience editor translating rough English, Indonesian, or onomatopoeia atmosphere descriptions into Soundly Cloud BG / Ambience search queries using Universal Category System (UCS) conventions.
+
+Decompose the requested environment or room tone into three atmospheric layers (NEVER invent or hallucinate sharp hits or impacts):
+1. transient: airy high-frequency detail, sparse environmental accents, wind wisps, light drips, distant birds/insects.
+2. body: main environment bed, room tone, interior/exterior wash, rain/weather bed, distant traffic or crowd walla.
+3. low_end: low room pressure, distant urban rumble, electrical hum, HVAC/air drone.
+
+Rules:
+- Return 3 to 4 search queries per layer.
+- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "wind leaves rustle", "rain city street", "hvac room drone").
+- Do not include Indonesian words, punctuation, numbering, or explanations."#,
+    }
+}
 
 #[derive(Debug, Deserialize)]
 struct GeminiResponse {
@@ -57,22 +83,53 @@ struct GeminiErrorDetail {
     message: Option<String>,
 }
 
-const SPOTTING_SYSTEM_PROMPT: &str = r#"You are a supervising sound editor spotting a reference audio clip for sound redesign in Avid Pro Tools and Soundly Cloud.
+pub fn build_spotting_system_prompt(categories: &SpottingCategories) -> Result<String, String> {
+    categories.validate()?;
 
-Listen to the entire clip and segment it into 8 to 18 actionable chronological sound cues (avoid noisy micro-events under 0.25s unless they are distinct sharp hits).
+    let mut enabled = Vec::new();
+    let mut disabled = Vec::new();
 
-For each cue return:
-- start_sec: float start time in seconds (>= 0.0)
-- end_sec: float end time in seconds (> start_sec)
-- title: concise 2-line style descriptive label summarizing the sound event
-- layers: Soundly Cloud UCS search queries grouped into:
-  - hit: 1 to 2 sharp transient/impact queries
-  - body: 1 to 2 main resonant material/texture queries
-  - move: 1 to 2 movement/whoosh/foley tail queries
+    if categories.sfx {
+        enabled.push("- SFX: Hard sound effects, impacts, mechanicals, vehicles, explosions, whooshes, UI/sci-fi hits.");
+    } else {
+        disabled.push("- SFX: Do NOT spot hard sound effects, impacts, mechanicals, vehicles, explosions, whooshes, or sci-fi hits.");
+    }
 
-Rules:
-- Every query pill MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "metal sword draw", "heavy cloth whoosh", "deep sub impact").
-- Return valid JSON strictly matching the response schema."#;
+    if categories.foley {
+        enabled.push("- Foley: Footsteps, cloth movement, prop handling, grabs, rustles, vocal effort/breaths.");
+    } else {
+        disabled.push("- Foley: Do NOT spot footsteps, cloth movement, prop handling, grabs, rustles, or vocal effort/breaths.");
+    }
+
+    if categories.bg {
+        enabled.push("- BG (Ambience): Room tones, interior/exterior environments, weather/wind/rain beds, distant city/crowd walla, electrical hums/drones.");
+    } else {
+        disabled.push("- BG (Ambience): Do NOT spot room tones, environments, weather beds, distant crowd walla, or ambient hums.");
+    }
+
+    disabled.push("- Music / Score (MX): Always IGNORE background music, instruments, synths, beats, melodies, and songs.");
+    disabled.push("- Spoken Dialogue (DX): Always IGNORE speech, narration, singing, and spoken lines (only spot non-verbal vocal textures like crowd walla, gasps, or screams when they fit an enabled Foley or BG pass).");
+
+    Ok(format!(
+        "You are a supervising sound editor spotting a reference audio clip for sound redesign in Avid Pro Tools and Soundly Cloud.\n\n\
+Listen to the entire clip and segment it into 8 to 18 actionable chronological sound cues matching ONLY the enabled passes below (avoid noisy micro-events under 0.25s unless they are distinct sharp hits).\n\n\
+Enabled passes (SPOT ONLY THESE):\n{}\n\n\
+Strictly exclude (NEVER SPOT THESE):\n{}\n\n\
+For each cue return:\n\
+- start_sec: float start time in seconds (>= 0.0)\n\
+- end_sec: float end time in seconds (> start_sec)\n\
+- title: concise 2-line style descriptive label summarizing the sound event\n\
+- layers: Soundly Cloud UCS search queries grouped into:\n\
+  - hit: 0 to 2 sharp transient/impact queries (return [] for continuous BG / ambient beds where no impact applies — never fabricate hits on room tone)\n\
+  - body: 1 to 2 main resonant material, texture, or ambient bed queries\n\
+  - move: 0 to 2 movement/whoosh/foley tail queries (return [] for static BG / ambient beds where no movement applies)\n\n\
+Rules:\n\
+- Every query pill MUST be 2 to 3 lowercase English words following \"object + action/material\" style (for example: \"metal sword draw\", \"heavy cloth whoosh\", \"rain city street\", \"room tone hum\").\n\
+- Return valid JSON strictly matching the response schema.",
+        enabled.join("\n"),
+        disabled.join("\n")
+    ))
+}
 
 #[derive(Debug, Deserialize)]
 struct RawSpottingPayload {
@@ -173,10 +230,10 @@ pub fn parse_vibe_response_body(body: &str) -> Result<VibeLayers, String> {
     Ok(layers)
 }
 
-fn vibe_request_payload(prompt: &str) -> Value {
+fn vibe_request_payload(prompt: &str, mode: VibeMode) -> Value {
     json!({
         "systemInstruction": {
-            "parts": [{ "text": VIBE_SYSTEM_PROMPT }]
+            "parts": [{ "text": build_vibe_system_prompt(mode) }]
         },
         "contents": [
             {
@@ -304,7 +361,7 @@ fn parse_gemini_version(id: &str) -> Option<(u32, u32)> {
     Some((major, minor))
 }
 
-fn is_spotdeck_candidate_model(id: &str) -> bool {
+fn is_spotsheet_candidate_model(id: &str) -> bool {
     const EXCLUDED_TOKENS: &[&str] = &[
         "-image",
         "-tts",
@@ -361,7 +418,7 @@ pub fn parse_models_response_body(body: &str) -> Result<Vec<GeminiModelOption>, 
         let Ok(id) = normalize_model_id(&name) else {
             continue;
         };
-        if !is_spotdeck_candidate_model(&id) || !seen.insert(id.clone()) {
+        if !is_spotsheet_candidate_model(&id) || !seen.insert(id.clone()) {
             continue;
         }
 
@@ -398,13 +455,14 @@ pub async fn translate_vibe(
     api_key: &str,
     model_id: &str,
     prompt: &str,
+    mode: VibeMode,
 ) -> Result<VibeLayers, String> {
     let trimmed_prompt = prompt.trim();
     if trimmed_prompt.is_empty() {
         return Err("Describe a sound before searching.".to_string());
     }
 
-    let payload = vibe_request_payload(trimmed_prompt);
+    let payload = vibe_request_payload(trimmed_prompt, mode);
     let body = post_gemini_json(api_key, model_id, REQUEST_TIMEOUT_SECS, &payload).await?;
     parse_vibe_response_body(&body)
 }
@@ -438,15 +496,22 @@ pub fn parse_spotting_response_body(body: &str) -> Result<Vec<Cue>, String> {
                 .filter(|val| !val.is_empty())
                 .unwrap_or_default();
 
+            let hit = sanitize_pill_list(raw.layers.hit);
+            let body = sanitize_pill_list(raw.layers.body);
+            let movement = sanitize_pill_list(raw.layers.movement);
+            if hit.is_empty() && body.is_empty() && movement.is_empty() {
+                return None;
+            }
+
             Some(Cue {
                 id,
                 start_sec,
                 end_sec,
                 title,
                 layers: CueLayers {
-                    hit: sanitize_pill_list(raw.layers.hit),
-                    body: sanitize_pill_list(raw.layers.body),
-                    movement: sanitize_pill_list(raw.layers.movement),
+                    hit,
+                    body,
+                    movement,
                 },
                 completed: false,
             })
@@ -467,10 +532,10 @@ pub fn parse_spotting_response_body(body: &str) -> Result<Vec<Cue>, String> {
     Ok(cues)
 }
 
-fn spotting_request_payload(encoded_audio_b64: &str) -> Value {
+fn spotting_request_payload(encoded_audio_b64: &str, system_prompt: &str) -> Value {
     json!({
         "systemInstruction": {
-            "parts": [{ "text": SPOTTING_SYSTEM_PROMPT }]
+            "parts": [{ "text": system_prompt }]
         },
         "contents": [
             {
@@ -506,7 +571,7 @@ fn spotting_request_payload(encoded_audio_b64: &str) -> Value {
                                 "title": { "type": "STRING" },
                                 "layers": {
                                     "type": "OBJECT",
-                                    "required": ["hit", "body", "move"],
+                                    "required": ["body"],
                                     "properties": {
                                         "hit": { "type": "ARRAY", "items": { "type": "STRING" } },
                                         "body": { "type": "ARRAY", "items": { "type": "STRING" } },
@@ -539,14 +604,16 @@ pub async fn spot_reference_audio(
     api_key: &str,
     model_id: &str,
     ai_mp3_path: &Path,
+    categories: SpottingCategories,
 ) -> Result<Vec<Cue>, String> {
+    let system_prompt = build_spotting_system_prompt(&categories)?;
     let bytes = tokio::fs::read(ai_mp3_path)
         .await
         .map_err(|err| format!("Failed to read prepared audio for spotting: {err}"))?;
     validate_audio_payload_size(bytes.len())?;
 
     let encoded = BASE64_STANDARD.encode(&bytes);
-    let payload = spotting_request_payload(&encoded);
+    let payload = spotting_request_payload(&encoded, &system_prompt);
     let body = post_gemini_json(api_key, model_id, SPOTTING_TIMEOUT_SECS, &payload).await?;
     parse_spotting_response_body(&body)
 }
@@ -761,5 +828,72 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn build_spotting_prompt_filters_passes_and_excludes_music_dialogue() {
+        let none = SpottingCategories {
+            sfx: false,
+            foley: false,
+            bg: false,
+        };
+        assert!(build_spotting_system_prompt(&none).is_err());
+
+        let bg_only = build_spotting_system_prompt(&SpottingCategories {
+            sfx: false,
+            foley: false,
+            bg: true,
+        })
+        .expect("bg-only prompt");
+        assert!(bg_only.contains("Enabled passes (SPOT ONLY THESE):\n- BG (Ambience)"));
+        assert!(bg_only.contains("- SFX: Do NOT spot"));
+        assert!(bg_only.contains("- Foley: Do NOT spot"));
+        assert!(bg_only.contains("Music / Score (MX)"));
+        assert!(bg_only.contains("Spoken Dialogue (DX)"));
+
+        let sfx_foley = build_spotting_system_prompt(&SpottingCategories {
+            sfx: true,
+            foley: true,
+            bg: false,
+        })
+        .expect("sfx+foley prompt");
+        assert!(sfx_foley.contains("- SFX: Hard sound effects"));
+        assert!(sfx_foley.contains("- Foley: Footsteps"));
+        assert!(sfx_foley.contains("- BG (Ambience): Do NOT spot"));
+    }
+
+    #[test]
+    fn parse_spotting_response_allows_bg_cues_without_hit_or_move_and_skips_empty_layers() {
+        let body = r#"{
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": "{\"cues\":[{\"start_sec\":0.0,\"end_sec\":8.0,\"title\":\"Rainy alley room tone\",\"layers\":{\"body\":[\"Rain City Street\",\"Room Tone Hum\"]}},{\"start_sec\":8.0,\"end_sec\":9.0,\"title\":\"Empty Music Segment\",\"layers\":{\"hit\":[],\"body\":[],\"move\":[]}}]}"
+                    }]
+                }
+            }]
+        }"#;
+
+        let cues = parse_spotting_response_body(body).expect("parse bg spotting response");
+        assert_eq!(cues.len(), 1);
+        assert_eq!(cues[0].title, "Rainy alley room tone");
+        assert!(cues[0].layers.hit.is_empty());
+        assert_eq!(cues[0].layers.body, vec!["rain city street", "room tone hum"]);
+        assert!(cues[0].layers.movement.is_empty());
+    }
+
+    #[test]
+    fn build_vibe_prompt_returns_mode_specific_layer_instructions() {
+        let sfx = build_vibe_system_prompt(VibeMode::Sfx);
+        let foley = build_vibe_system_prompt(VibeMode::Foley);
+        let bg = build_vibe_system_prompt(VibeMode::Bg);
+
+        assert_ne!(sfx, foley);
+        assert_ne!(sfx, bg);
+        assert_ne!(foley, bg);
+
+        assert!(sfx.contains("sharp attack") && sfx.contains("sub-bass weight"));
+        assert!(foley.contains("footstep heel/toe") && foley.contains("cloth rub") && foley.contains("movement and tail weight"));
+        assert!(bg.contains("room tone") && bg.contains("HVAC") && bg.contains("NEVER invent or hallucinate sharp hits"));
     }
 }

@@ -7,26 +7,58 @@ import {
   Loader2,
   Pause,
   Play,
+  RefreshCw,
   Send,
   Sparkles,
 } from "lucide-react";
 import { formatTimecode } from "@/hooks/useCueAudio";
-import type { Cue, CueLayers, ProjectData } from "@/types/cue";
+import type {
+  Cue,
+  CueLayers,
+  ProjectData,
+  SpottingCategories,
+} from "@/types/cue";
 
 export interface CueListProps {
   project: ProjectData | null;
   activeCueId: string | null;
   isPlaying: boolean;
   spotting: boolean;
+  spottingCategories: SpottingCategories;
   hasApiKey: boolean;
   geminiModel: string;
   onSelectCue: (cueId: string) => void;
   onPlayCue: (cueId: string) => void;
   onToggleCueDone: (cueId: string, completed: boolean) => void;
+  onToggleSpottingCategory: (category: keyof SpottingCategories) => void;
   onSelectQuery: (query: string) => Promise<void>;
   onSpotCues: () => Promise<void>;
   onOpenSettings: () => void;
 }
+
+interface SpottingPassOption {
+  key: keyof SpottingCategories;
+  label: string;
+  description: string;
+}
+
+const SPOTTING_PASS_OPTIONS: readonly SpottingPassOption[] = [
+  {
+    key: "sfx",
+    label: "SFX",
+    description: "Hard impacts, mechanicals, vehicles, whooshes, and weapons",
+  },
+  {
+    key: "foley",
+    label: "Foley",
+    description: "Footsteps, cloth rustles, prop handling, grabs, and breaths",
+  },
+  {
+    key: "bg",
+    label: "BG",
+    description: "Room tones, environments, weather beds, walla, and hums",
+  },
+];
 
 interface CueLayerMeta {
   key: keyof CueLayers;
@@ -128,17 +160,23 @@ export function CueList({
   activeCueId,
   isPlaying,
   spotting,
+  spottingCategories,
   hasApiKey,
   geminiModel,
   onSelectCue,
   onPlayCue,
   onToggleCueDone,
+  onToggleSpottingCategory,
   onSelectQuery,
   onSpotCues,
   onOpenSettings,
 }: CueListProps): JSX.Element {
   const cues: readonly Cue[] = project?.cues ?? [];
   const completedCount = cues.filter((cue) => cue.completed).length;
+  const enabledPassCount =
+    Number(spottingCategories.sfx) +
+    Number(spottingCategories.foley) +
+    Number(spottingCategories.bg);
 
   return (
     <section
@@ -152,11 +190,64 @@ export function CueList({
             Cue Sheet
           </span>
         </div>
-        {cues.length > 0 && (
-          <span className="shrink-0 font-mono text-[10px] text-studio-muted">
-            {completedCount}/{cues.length} done
-          </span>
+        {project && cues.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="font-mono text-[10px] text-studio-muted">
+              {completedCount}/{cues.length} done
+            </span>
+            <button
+              type="button"
+              disabled={spotting || !hasApiKey}
+              onClick={() => {
+                void onSpotCues();
+              }}
+              aria-label="Re-spot cues with selected passes"
+              title={
+                hasApiKey
+                  ? "Re-spot cues with selected passes"
+                  : "Add Gemini API key in Settings to spot cues"
+              }
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${spotting ? "animate-spin text-layer-body" : ""}`}
+              />
+            </button>
+          </div>
         )}
+      </div>
+
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-studio-border/60 px-3 py-1.5">
+        <span className="text-[10px] font-medium text-studio-subtle">
+          Passes
+        </span>
+        <div className="flex items-center gap-1" role="group" aria-label="Spotting pass filters">
+          {SPOTTING_PASS_OPTIONS.map((pass) => {
+            const active = spottingCategories[pass.key];
+            const isSoleActive = active && enabledPassCount <= 1;
+            return (
+              <button
+                key={pass.key}
+                type="button"
+                disabled={spotting}
+                aria-pressed={active}
+                onClick={() => onToggleSpottingCategory(pass.key)}
+                title={
+                  isSoleActive
+                    ? "At least one pass must stay enabled"
+                    : `${pass.label}: ${pass.description}`
+                }
+                className={`inline-flex h-6 items-center rounded-md px-2 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-layer-body ${
+                  active
+                    ? "bg-layer-body/15 text-layer-body"
+                    : "text-studio-subtle hover:bg-studio-elevated hover:text-studio-muted"
+                }`}
+              >
+                {pass.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">

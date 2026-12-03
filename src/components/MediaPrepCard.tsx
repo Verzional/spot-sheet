@@ -24,11 +24,12 @@ import {
   prepYoutubeClip,
   startNativeFileDrag,
 } from "@/lib/tauri";
-import type { PrepProgress, ProjectData } from "@/types/cue";
+import type { PrepProgress, ProjectData, SpottingCategories } from "@/types/cue";
 import type { ToastVariant } from "@/components/Toast";
 
 export interface MediaPrepCardProps {
   project: ProjectData | null;
+  spottingCategories: SpottingCategories;
   onProjectReady: (project: ProjectData) => void;
   onNotify: (message: string, variant?: ToastVariant) => void;
   onOpenSettings: () => void;
@@ -38,6 +39,7 @@ const SUPPORTED_VIDEO_RE = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
 
 export function MediaPrepCard({
   project,
+  spottingCategories,
   onProjectReady,
   onNotify,
   onOpenSettings,
@@ -51,10 +53,15 @@ export function MediaPrepCard({
   const internalDragRef = useRef(false);
   const dragResetTimerRef = useRef<number | null>(null);
   const activeProjectPathsRef = useRef<Set<string>>(new Set());
+  const spottingCategoriesRef = useRef<SpottingCategories>(spottingCategories);
 
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
+
+  useEffect(() => {
+    spottingCategoriesRef.current = spottingCategories;
+  }, [spottingCategories]);
 
   useEffect(() => {
     activeProjectPathsRef.current = project
@@ -121,7 +128,10 @@ export function MediaPrepCard({
       });
 
       try {
-        const prepped = await prepLocalFile(filePath);
+        const prepped = await prepLocalFile(
+          filePath,
+          spottingCategoriesRef.current,
+        );
         onProjectReady(prepped);
         onNotify(`Prepped '${prepped.title}' for Pro Tools`, "success");
       } catch (err: unknown) {
@@ -202,7 +212,7 @@ export function MediaPrepCard({
     });
 
     try {
-      const prepped = await prepYoutubeClip(trimmed);
+      const prepped = await prepYoutubeClip(trimmed, spottingCategories);
       onProjectReady(prepped);
       setUrlInput("");
       onNotify(`Prepped '${prepped.title}' for Pro Tools`, "success");

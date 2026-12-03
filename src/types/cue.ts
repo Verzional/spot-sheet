@@ -57,3 +57,19 @@ export interface GeminiModelOption {
   id: string;
   display_name: string;
 }
+
+export interface SpottingCategories {
+  sfx: boolean;
+  foley: boolean;
+  bg: boolean;
+}
+
+export const DEFAULT_SPOTTING_CATEGORIES: SpottingCategories = {
+  sfx: true,
+  foley: true,
+  bg: true,
+};
+
+export type VibeMode = "sfx" | "foley" | "bg";
+
+export const DEFAULT_VIBE_MODE: VibeMode = "sfx";

@@ -15,7 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { onFocusVibeSearch, translateVibe } from "@/lib/tauri";
-import type { VibeLayers } from "@/types/cue";
+import {
+  DEFAULT_VIBE_MODE,
+  type VibeLayers,
+  type VibeMode,
+} from "@/types/cue";
 
 export interface VibeSearchBarProps {
   hasApiKey: boolean;
@@ -23,9 +27,54 @@ export interface VibeSearchBarProps {
   onOpenSettings: () => void;
 }
 
+interface VibeModeOption {
+  key: VibeMode;
+  label: string;
+  description: string;
+  placeholder: string;
+}
+
+const VIBE_MODE_OPTIONS: readonly VibeModeOption[] = [
+  {
+    key: "sfx",
+    label: "SFX",
+    description: "Designed impacts, mechanicals, vehicles, whooshes, and hits",
+    placeholder: "Describe a sound (EN / ID)...",
+  },
+  {
+    key: "foley",
+    label: "Foley",
+    description: "Footsteps, cloth movement, prop handling, and human effort",
+    placeholder: "Describe foley / movement (EN / ID)...",
+  },
+  {
+    key: "bg",
+    label: "BG",
+    description: "Room tones, atmospheres, weather beds, walla, and hums",
+    placeholder: "Describe an ambience / room tone (EN / ID)...",
+  },
+];
+
+const VIBE_LAYER_LABELS: Record<VibeMode, Record<keyof VibeLayers, string>> = {
+  sfx: {
+    transient: "TRANSIENT / HIT",
+    body: "BODY / TEXTURE",
+    low_end: "LOW-END / IMPACT",
+  },
+  foley: {
+    transient: "CONTACT / ATTACK",
+    body: "MATERIAL / BODY",
+    low_end: "MOVEMENT / TAIL",
+  },
+  bg: {
+    transient: "AIR / DETAIL",
+    body: "BED / ROOM TONE",
+    low_end: "LOW / DRONE",
+  },
+};
+
 interface LayerGroupConfig {
   key: keyof VibeLayers;
-  label: string;
   labelClass: string;
   pillClass: string;
   activePillClass: string;
@@ -34,7 +83,6 @@ interface LayerGroupConfig {
 const LAYER_GROUPS: readonly LayerGroupConfig[] = [
   {
     key: "transient",
-    label: "TRANSIENT / HIT",
     labelClass: "text-layer-hit",
     pillClass:
       "border-layer-hit/30 bg-layer-hit/10 text-amber-100 hover:border-layer-hit/60 hover:bg-layer-hit/20",
@@ -43,7 +91,6 @@ const LAYER_GROUPS: readonly LayerGroupConfig[] = [
   },
   {
     key: "body",
-    label: "BODY / TEXTURE",
     labelClass: "text-layer-body",
     pillClass:
       "border-layer-body/30 bg-layer-body/10 text-sky-100 hover:border-layer-body/60 hover:bg-layer-body/20",
@@ -52,7 +99,6 @@ const LAYER_GROUPS: readonly LayerGroupConfig[] = [
   },
   {
     key: "low_end",
-    label: "LOW-END / IMPACT",
     labelClass: "text-layer-move",
     pillClass:
       "border-layer-move/30 bg-layer-move/10 text-violet-100 hover:border-layer-move/60 hover:bg-layer-move/20",
@@ -67,6 +113,8 @@ export function VibeSearchBar({
   onOpenSettings,
 }: VibeSearchBarProps): JSX.Element {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [mode, setMode] = useState<VibeMode>(DEFAULT_VIBE_MODE);
+  const [resultMode, setResultMode] = useState<VibeMode>(DEFAULT_VIBE_MODE);
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<VibeLayers | null>(null);
@@ -105,8 +153,9 @@ export function VibeSearchBar({
     setLoading(true);
     setError(null);
     try {
-      const translated = await translateVibe(trimmed);
+      const translated = await translateVibe(trimmed, mode);
       setResults(translated);
+      setResultMode(mode);
       setCollapsed(false);
       setActivePill(null);
     } catch (err: unknown) {
@@ -137,12 +186,48 @@ export function VibeSearchBar({
 
   const showSettingsCta =
     !hasApiKey || (error !== null && error.toLowerCase().includes("settings"));
+  const activeModeMeta =
+    VIBE_MODE_OPTIONS.find((option) => option.key === mode) ??
+    VIBE_MODE_OPTIONS[0];
+  const resultLayerLabels = VIBE_LAYER_LABELS[resultMode];
 
   return (
     <section
       aria-label="Vibe search"
       className="shrink-0 rounded-xl border border-studio-border bg-studio-surface p-2.5"
     >
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-[10px] font-medium text-studio-subtle">
+          Mode
+        </span>
+        <div
+          className="flex items-center gap-1"
+          role="group"
+          aria-label="Vibe search pass mode"
+        >
+          {VIBE_MODE_OPTIONS.map((option) => {
+            const active = mode === option.key;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                disabled={loading}
+                aria-pressed={active}
+                onClick={() => setMode(option.key)}
+                title={`${option.label}: ${option.description}`}
+                className={`inline-flex h-6 items-center rounded-md px-2 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-layer-body ${
+                  active
+                    ? "bg-layer-body/15 text-layer-body"
+                    : "text-studio-subtle hover:bg-studio-elevated hover:text-studio-muted"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
         <div className="relative flex min-w-0 flex-1 items-center">
           {loading ? (
@@ -160,7 +245,7 @@ export function VibeSearchBar({
                 setError(null);
               }
             }}
-            placeholder="Describe a sound (EN / ID)..."
+            placeholder={activeModeMeta.placeholder}
             aria-label="Describe a sound in English or Indonesian"
             disabled={loading}
             className="h-8 w-full rounded-lg border border-studio-border-strong bg-studio-canvas pr-7 pl-8 text-xs text-studio-text placeholder:text-studio-subtle focus:border-layer-body focus:outline-none disabled:opacity-60"
@@ -240,7 +325,7 @@ export function VibeSearchBar({
                     <p
                       className={`text-[10px] font-semibold tracking-wider uppercase ${group.labelClass}`}
                     >
-                      {group.label}
+                      {resultLayerLabels[group.key]}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {pills.map((pill) => {

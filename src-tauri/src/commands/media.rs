@@ -4,7 +4,7 @@ use tauri::{AppHandle, State};
 
 use crate::AppState;
 use crate::commands::ai::{get_selected_model, optional_api_key};
-use crate::models::{PrepStage, ProjectData};
+use crate::models::{PrepStage, ProjectData, SpottingCategories};
 use crate::services::gemini;
 use crate::services::transcode::{self, TranscodeArtifacts};
 
@@ -25,6 +25,7 @@ async fn spot_and_persist_project(
     app: &AppHandle,
     state: &AppState,
     mut project: ProjectData,
+    categories: SpottingCategories,
 ) -> Result<ProjectData, String> {
     // Save transcoded paths immediately so a spotting error or missing key doesn't lose media work.
     state.db.upsert_project(&project)?;
@@ -32,13 +33,20 @@ async fn spot_and_persist_project(
     let maybe_key = optional_api_key(&state.db)?;
     if let Some(api_key) = maybe_key {
         let model = get_selected_model(&state.db)?;
+        let passes_label = categories.enabled_labels().join("/");
         transcode::emit_progress(
             app,
             PrepStage::Spotting,
-            format!("Spotting cues with {model}..."),
+            format!("Spotting {passes_label} with {model}..."),
             Some(80),
         );
-        match gemini::spot_reference_audio(&api_key, &model, Path::new(&project.ai_mp3_path)).await
+        match gemini::spot_reference_audio(
+            &api_key,
+            &model,
+            Path::new(&project.ai_mp3_path),
+            categories,
+        )
+        .await
         {
             Ok(cues) => {
                 project.cues = cues;
@@ -65,7 +73,10 @@ pub async fn prep_youtube_clip(
     app: AppHandle,
     state: State<'_, AppState>,
     url: String,
+    categories: Option<SpottingCategories>,
 ) -> Result<ProjectData, String> {
+    let categories = categories.unwrap_or_default();
+    categories.validate()?;
     let (source_key, canonical_url, fallback_title) = transcode::normalize_youtube_url(&url)?;
 
     if let Some(cached) = state.db.find_project_by_source_key(&source_key)?
@@ -76,7 +87,7 @@ pub async fn prep_youtube_clip(
         )
     {
         if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
-            return spot_and_persist_project(&app, &state, cached).await;
+            return spot_and_persist_project(&app, &state, cached, categories).await;
         }
         transcode::emit_progress(&app, PrepStage::Ready, "Loaded cached project", Some(100));
         return Ok(cached);
@@ -99,7 +110,7 @@ pub async fn prep_youtube_clip(
     };
 
     let project = project_from_artifacts(artifacts);
-    spot_and_persist_project(&app, &state, project).await
+    spot_and_persist_project(&app, &state, project, categories).await
 }
 
 #[tauri::command]
@@ -107,10 +118,13 @@ pub async fn prep_local_file(
     app: AppHandle,
     state: State<'_, AppState>,
     file_path: String,
+    categories: Option<SpottingCategories>,
 ) -> Result<ProjectData, String> {
+    let categories = categories.unwrap_or_default();
+    categories.validate()?;
     let path = transcode::validate_local_media_path(&file_path)?;
     if transcode::is_inside_projects_dir(&path, &state.app_data_dir) {
-        return Err("Cannot import SpotDeck's own exported project files.".to_string());
+        return Err("Cannot import SpotSheet's own exported project files.".to_string());
     }
     let path_for_hash = path.clone();
     let (source_key, title) =
@@ -126,7 +140,7 @@ pub async fn prep_local_file(
         )
     {
         if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
-            return spot_and_persist_project(&app, &state, cached).await;
+            return spot_and_persist_project(&app, &state, cached, categories).await;
         }
         transcode::emit_progress(&app, PrepStage::Ready, "Loaded cached project", Some(100));
         return Ok(cached);
@@ -142,7 +156,7 @@ pub async fn prep_local_file(
         };
 
     let project = project_from_artifacts(artifacts);
-    spot_and_persist_project(&app, &state, project).await
+    spot_and_persist_project(&app, &state, project, categories).await
 }
 
 #[tauri::command]
