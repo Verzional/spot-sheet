@@ -256,15 +256,15 @@ export function MediaPrepCard({
           : "border-studio-border bg-studio-surface"
       }`}
     >
-      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <Film className="h-3.5 w-3.5 shrink-0 text-layer-hit" />
-          <span className="truncate font-medium text-studio-text">
+          <span className="truncate text-[11px] font-semibold tracking-wider text-studio-muted uppercase">
             Media Prep
           </span>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-studio-elevated px-1.5 py-0.5 font-mono text-[10px] text-studio-muted">
-          <Upload className="h-2.5 w-2.5" />
+        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-studio-subtle">
+          <Upload className="h-3 w-3" />
           Drop MP4/MOV
         </span>
       </div>
@@ -291,7 +291,7 @@ export function MediaPrepCard({
           type="submit"
           disabled={busy || urlInput.trim().length === 0}
           aria-label="Prep YouTube clip for Pro Tools"
-          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-layer-hit/40 bg-layer-hit/15 px-2.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-layer-hit/25 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-hit"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-layer-hit px-2.5 text-xs font-semibold text-studio-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-hit"
         >
           {busy ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -370,10 +370,10 @@ export function MediaPrepCard({
               <span className="truncate">Drag to Pro Tools</span>
             </div>
             <div className="flex shrink-0 items-center gap-1 font-mono text-[10px]">
-              <span className="rounded border border-layer-hit/35 bg-layer-hit/15 px-1.5 py-0.5 text-amber-100">
+              <span className="rounded bg-layer-hit/15 px-1.5 py-0.5 text-layer-hit">
                 MOV
               </span>
-              <span className="rounded border border-layer-body/35 bg-layer-body/15 px-1.5 py-0.5 text-sky-100">
+              <span className="rounded bg-layer-body/15 px-1.5 py-0.5 text-layer-body">
                 WAV
               </span>
             </div>

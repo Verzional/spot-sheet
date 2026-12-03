@@ -6,24 +6,25 @@ import { MediaPrepCard } from "@/components/MediaPrepCard";
 import { SettingsModal } from "@/components/SettingsModal";
 import { Toast, type ToastMessage, type ToastVariant } from "@/components/Toast";
 import { VibeSearchBar } from "@/components/VibeSearchBar";
-import { useSoundlyStatus } from "@/hooks/useSoundlyStatus";
 import {
   getApiKey,
+  getGeminiModel,
   getLatestProject,
   hideMainWindow,
   saveApiKey,
+  saveGeminiModel,
   sendToSoundly,
   setWindowAlwaysOnTop,
   spotProjectCues,
   toggleCueDone,
 } from "@/lib/tauri";
-import type { Cue, ProjectData } from "@/types/cue";
+import { DEFAULT_GEMINI_MODEL, type Cue, type ProjectData } from "@/types/cue";
 import "./App.css";
 
 function App(): JSX.Element {
-  const soundlyOnline = useSoundlyStatus();
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
+  const [geminiModel, setGeminiModel] = useState<string>(DEFAULT_GEMINI_MODEL);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [playTrigger, setPlayTrigger] = useState(0);
@@ -59,6 +60,16 @@ function App(): JSX.Element {
         if (active) {
           showToast("Unable to load saved settings.", "error");
         }
+      });
+
+    void getGeminiModel()
+      .then((storedModel) => {
+        if (active) {
+          setGeminiModel(storedModel);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: defaults to DEFAULT_GEMINI_MODEL.
       });
 
     void getLatestProject()
@@ -103,10 +114,18 @@ function App(): JSX.Element {
     }
   };
 
-  const handleSaveApiKey = async (nextKey: string): Promise<void> => {
+  const handleSaveSettings = async ({
+    apiKey: nextKey,
+    model: nextModel,
+  }: {
+    apiKey: string;
+    model: string;
+  }): Promise<void> => {
     await saveApiKey(nextKey);
+    const savedModel = await saveGeminiModel(nextModel);
     setApiKey(nextKey);
-    showToast("Gemini API key saved", "success");
+    setGeminiModel(savedModel);
+    showToast(`Saved settings (${savedModel})`, "success");
   };
 
   const handleDispatchSoundly = useCallback(
@@ -202,7 +221,6 @@ function App(): JSX.Element {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-studio-canvas text-studio-text">
       <HeaderBar
-        soundlyOnline={soundlyOnline}
         alwaysOnTop={alwaysOnTop}
         hasApiKey={Boolean(apiKey)}
         onTogglePin={() => {
@@ -234,6 +252,7 @@ function App(): JSX.Element {
           isPlaying={isCuePlaying}
           spotting={spotting}
           hasApiKey={Boolean(apiKey)}
+          geminiModel={geminiModel}
           onSelectCue={handleSelectCue}
           onPlayCue={handlePlayCue}
           onToggleCueDone={handleToggleCueDone}
@@ -253,7 +272,8 @@ function App(): JSX.Element {
       <SettingsModal
         isOpen={settingsOpen}
         initialKey={apiKey}
-        onSave={handleSaveApiKey}
+        initialModel={geminiModel}
+        onSave={handleSaveSettings}
         onClose={() => setSettingsOpen(false)}
       />
 

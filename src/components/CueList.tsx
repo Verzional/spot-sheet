@@ -19,6 +19,7 @@ export interface CueListProps {
   isPlaying: boolean;
   spotting: boolean;
   hasApiKey: boolean;
+  geminiModel: string;
   onSelectCue: (cueId: string) => void;
   onPlayCue: (cueId: string) => void;
   onToggleCueDone: (cueId: string, completed: boolean) => void;
@@ -62,15 +63,14 @@ function renderEmptyOrUnspotted(
   project: ProjectData | null,
   spotting: boolean,
   hasApiKey: boolean,
+  geminiModel: string,
   onSpotCues: () => Promise<void>,
   onOpenSettings: () => void,
 ): JSX.Element {
   if (!project) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
-        <div className="flex h-9 w-9 items-center justify-center rounded-full border border-studio-border-strong bg-studio-elevated text-studio-muted">
-          <ListMusic className="h-4 w-4" />
-        </div>
+        <ListMusic className="h-5 w-5 text-studio-subtle" />
         <p className="text-xs font-medium text-studio-text">No reference loaded</p>
         <p className="max-w-[240px] text-[11px] leading-relaxed text-studio-subtle">
           Spotted cues with Soundly UCS pills will appear here once a reference clip is prepped.
@@ -81,19 +81,17 @@ function renderEmptyOrUnspotted(
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2.5 py-6 text-center">
-      <div className="flex h-9 w-9 items-center justify-center rounded-full border border-studio-border-strong bg-studio-elevated text-layer-body">
-        {spotting ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Sparkles className="h-4 w-4" />
-        )}
-      </div>
+      {spotting ? (
+        <Loader2 className="h-5 w-5 animate-spin text-layer-body" />
+      ) : (
+        <Sparkles className="h-5 w-5 text-layer-body" />
+      )}
       <p className="max-w-[260px] truncate text-xs font-medium text-studio-text">
         {project.title}
       </p>
       <p className="max-w-[250px] text-[11px] leading-relaxed text-studio-subtle">
         {hasApiKey
-          ? "Audio is normalized. Run Gemini 3.5 Flash Lite spotting to generate timestamped Soundly cue cards."
+          ? `Audio is normalized. Run Gemini spotting (${geminiModel}) to generate timestamped Soundly cue cards.`
           : "Add your Gemini API key in Settings to automatically spot cues from this reference audio."}
       </p>
       {hasApiKey ? (
@@ -116,7 +114,7 @@ function renderEmptyOrUnspotted(
         <button
           type="button"
           onClick={onOpenSettings}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-layer-hit/40 bg-layer-hit/15 px-3 text-xs font-semibold text-amber-100 transition-colors hover:bg-layer-hit/25"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-layer-hit px-3 text-xs font-semibold text-studio-canvas transition-opacity hover:opacity-90"
         >
           Open Settings
         </button>
@@ -131,6 +129,7 @@ export function CueList({
   isPlaying,
   spotting,
   hasApiKey,
+  geminiModel,
   onSelectCue,
   onPlayCue,
   onToggleCueDone,
@@ -144,7 +143,7 @@ export function CueList({
   return (
     <section
       aria-label="Cue sheet"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-surface/70"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-surface"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-studio-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -154,7 +153,7 @@ export function CueList({
           </span>
         </div>
         {cues.length > 0 && (
-          <span className="shrink-0 rounded-full border border-studio-border-strong bg-studio-canvas px-2 py-0.5 font-mono text-[10px] text-studio-muted">
+          <span className="shrink-0 font-mono text-[10px] text-studio-muted">
             {completedCount}/{cues.length} done
           </span>
         )}
@@ -166,6 +165,7 @@ export function CueList({
               project,
               spotting,
               hasApiKey,
+              geminiModel,
               onSpotCues,
               onOpenSettings,
             )
@@ -182,7 +182,7 @@ export function CueList({
                       : "border-studio-border bg-studio-canvas/70 hover:border-studio-border-strong"
                   }`}
                 >
-                  <div className="flex items-start gap-2 p-2">
+                  <div className="flex items-center gap-2 p-2">
                     <button
                       type="button"
                       onClick={() => onToggleCueDone(cue.id, !cue.completed)}
@@ -192,7 +192,7 @@ export function CueList({
                           : `Mark cue "${cue.title}" as done`
                       }
                       aria-pressed={cue.completed}
-                      className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${
                         cue.completed
                           ? "border-status-online bg-status-online/20 text-status-online"
                           : "border-studio-border-strong bg-studio-surface text-transparent hover:border-studio-muted"
@@ -205,9 +205,9 @@ export function CueList({
                       type="button"
                       onClick={() => onSelectCue(cue.id)}
                       aria-expanded={isSelected}
-                      className="flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:outline-2 focus-visible:outline-layer-body"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-layer-body"
                     >
-                      <span className="mt-0.5 shrink-0 rounded bg-studio-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-layer-body">
+                      <span className="shrink-0 rounded bg-studio-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-layer-body">
                         {formatTimecode(cue.start_sec)}
                       </span>
                       <span
@@ -219,7 +219,7 @@ export function CueList({
                       >
                         {cue.title}
                       </span>
-                      <span className="mt-0.5 shrink-0 text-studio-subtle">
+                      <span className="inline-flex shrink-0 items-center text-studio-subtle">
                         {isSelected ? (
                           <ChevronDown className="h-3.5 w-3.5" />
                         ) : (
@@ -237,10 +237,10 @@ export function CueList({
                           : `Play cue "${cue.title}"`
                       }
                       title={isCuePlaying ? "Pause snippet" : "Loop snippet"}
-                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${
+                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-studio-elevated focus-visible:outline-2 focus-visible:outline-layer-body ${
                         isCuePlaying
-                          ? "border-layer-body bg-layer-body text-studio-canvas"
-                          : "border-studio-border-strong bg-studio-surface text-studio-muted hover:text-studio-text"
+                          ? "text-layer-body"
+                          : "text-studio-muted hover:text-studio-text"
                       }`}
                     >
                       {isCuePlaying ? (
@@ -274,7 +274,7 @@ export function CueList({
                                     void onSelectQuery(pill);
                                   }}
                                   title={`Send "${pill}" to Soundly`}
-                                  className={`inline-flex min-h-6 items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${layer.pillClass}`}
+                                  className={`inline-flex min-h-6 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${layer.pillClass}`}
                                 >
                                   <Send className="h-2.5 w-2.5 shrink-0 opacity-70" />
                                   <span>{pill}</span>

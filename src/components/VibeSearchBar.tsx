@@ -170,7 +170,7 @@ export function VibeSearchBar({
               type="button"
               onClick={handleClear}
               aria-label="Clear vibe search"
-              className="absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded text-studio-muted transition-colors hover:text-studio-text focus-visible:outline-2 focus-visible:outline-layer-body"
+              className="absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text focus-visible:outline-2 focus-visible:outline-layer-body"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -253,7 +253,7 @@ export function VibeSearchBar({
                               void handlePillClick(pill);
                             }}
                             title={`Send "${pill}" to Soundly`}
-                            className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-body ${
+                            className={`inline-flex min-h-6 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-body ${
                               isActive ? group.activePillClass : group.pillClass
                             }`}
                           >
