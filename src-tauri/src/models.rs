@@ -10,51 +10,13 @@ pub struct CueLayers {
     pub movement: Vec<String>,
 }
 
-const fn default_true() -> bool {
-    true
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SpottingCategories {
-    #[serde(default = "default_true")]
-    pub sfx: bool,
-    #[serde(default = "default_true")]
-    pub foley: bool,
-    #[serde(default = "default_true")]
-    pub bg: bool,
-}
-
-impl Default for SpottingCategories {
-    fn default() -> Self {
-        Self {
-            sfx: true,
-            foley: true,
-            bg: true,
-        }
-    }
-}
-
-impl SpottingCategories {
-    pub fn validate(&self) -> Result<(), String> {
-        if !self.sfx && !self.foley && !self.bg {
-            return Err("Select at least one spotting pass (SFX, Foley, or BG).".to_string());
-        }
-        Ok(())
-    }
-
-    pub fn enabled_labels(&self) -> Vec<&'static str> {
-        let mut labels = Vec::new();
-        if self.sfx {
-            labels.push("SFX");
-        }
-        if self.foley {
-            labels.push("Foley");
-        }
-        if self.bg {
-            labels.push("BG");
-        }
-        labels
-    }
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CueCategory {
+    #[default]
+    Sfx,
+    Foley,
+    Bg,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -63,6 +25,8 @@ pub struct Cue {
     pub start_sec: f64,
     pub end_sec: f64,
     pub title: String,
+    #[serde(default)]
+    pub category: CueCategory,
     pub layers: CueLayers,
     #[serde(default)]
     pub completed: bool,
@@ -145,6 +109,7 @@ mod tests {
             start_sec: 4.0,
             end_sec: 5.8,
             title: "Heavy cloth whoosh + sword draw".to_string(),
+            category: CueCategory::Foley,
             layers: CueLayers {
                 hit: vec!["metal ring sharp".to_string()],
                 body: vec!["sword unsheathe scrape".to_string()],
@@ -154,6 +119,7 @@ mod tests {
         };
 
         let json = serde_json::to_string(&cue).expect("serialize cue");
+        assert!(json.contains("\"category\":\"foley\""));
         assert!(json.contains("\"move\":[\"heavy cloth whoosh\"]"));
 
         let decoded: Cue = serde_json::from_str(&json).expect("deserialize cue");
@@ -161,7 +127,7 @@ mod tests {
     }
 
     #[test]
-    fn cue_defaults_completed_to_false_when_omitted() {
+    fn cue_defaults_completed_and_category_when_omitted() {
         let raw = r#"{
             "id": "cue-2",
             "start_sec": 1.2,
@@ -172,6 +138,7 @@ mod tests {
 
         let decoded: Cue = serde_json::from_str(raw).expect("deserialize cue without completed");
         assert!(!decoded.completed);
+        assert_eq!(decoded.category, CueCategory::Sfx);
     }
 
     #[test]
@@ -237,21 +204,20 @@ mod tests {
     }
 
     #[test]
-    fn spotting_categories_default_validate_and_deserialize() {
-        let defaults = SpottingCategories::default();
-        assert!(defaults.sfx && defaults.foley && defaults.bg);
-        assert!(defaults.validate().is_ok());
-        assert_eq!(defaults.enabled_labels(), vec!["SFX", "Foley", "BG"]);
+    fn cue_category_defaults_to_sfx_and_round_trips_snake_case() {
+        assert_eq!(CueCategory::default(), CueCategory::Sfx);
 
-        let none = SpottingCategories {
-            sfx: false,
-            foley: false,
-            bg: false,
-        };
-        assert!(none.validate().is_err());
-
-        let partial: SpottingCategories = serde_json::from_str("{}").expect("default bools");
-        assert_eq!(partial, defaults);
+        for (variant, expected_json) in [
+            (CueCategory::Sfx, "\"sfx\""),
+            (CueCategory::Foley, "\"foley\""),
+            (CueCategory::Bg, "\"bg\""),
+        ] {
+            let encoded = serde_json::to_string(&variant).expect("serialize cue category");
+            assert_eq!(encoded, expected_json);
+            let decoded: CueCategory =
+                serde_json::from_str(&encoded).expect("deserialize cue category");
+            assert_eq!(decoded, variant);
+        }
     }
 
     #[test]

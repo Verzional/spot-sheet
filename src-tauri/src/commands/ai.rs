@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::models::{GeminiModelOption, PrepStage, ProjectData, SpottingCategories, VibeLayers, VibeMode};
+use crate::models::{GeminiModelOption, PrepStage, ProjectData, VibeLayers, VibeMode};
 use crate::services::db::{Database, SETTING_GEMINI_API_KEY, SETTING_GEMINI_MODEL};
 use crate::services::{gemini, transcode};
 
@@ -127,15 +127,11 @@ pub async fn spot_project_cues(
     app: AppHandle,
     state: State<'_, AppState>,
     project_id: String,
-    categories: Option<SpottingCategories>,
 ) -> Result<ProjectData, String> {
     let pid = project_id.trim();
     if pid.is_empty() {
         return Err("Project ID is required for audio spotting.".to_string());
     }
-
-    let categories = categories.unwrap_or_default();
-    categories.validate()?;
 
     let api_key = require_api_key(&state.db)?;
     let model = get_selected_model(&state.db)?;
@@ -148,11 +144,10 @@ pub async fn spot_project_cues(
         return Err("Prepared reference audio (ai_input.mp3) is missing on disk.".to_string());
     }
 
-    let passes_label = categories.enabled_labels().join("/");
     transcode::emit_progress(
         &app,
         PrepStage::Spotting,
-        format!("Spotting {passes_label} with {model}..."),
+        format!("Spotting cues with {model}..."),
         Some(80),
     );
 
@@ -160,7 +155,6 @@ pub async fn spot_project_cues(
         &api_key,
         &model,
         Path::new(&project.ai_mp3_path),
-        categories,
     )
     .await
     {
@@ -180,7 +174,7 @@ pub async fn spot_project_cues(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{Cue, CueLayers};
+    use crate::models::{Cue, CueCategory, CueLayers};
 
     #[test]
     fn save_api_key_trims_and_rejects_blank() {
@@ -221,6 +215,7 @@ mod tests {
                 start_sec: 0.5,
                 end_sec: 1.8,
                 title: "Metal latch click".to_string(),
+                category: CueCategory::Sfx,
                 layers: CueLayers {
                     hit: vec!["metal latch".to_string()],
                     body: vec![],

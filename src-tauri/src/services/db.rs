@@ -233,7 +233,7 @@ fn row_to_project(row: &Row<'_>) -> rusqlite::Result<Result<ProjectData, String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::CueLayers;
+    use crate::models::{CueCategory, CueLayers};
 
     fn sample_project(id: &str, source_key: &str, created_at: i64) -> ProjectData {
         ProjectData {
@@ -249,6 +249,7 @@ mod tests {
                     start_sec: 1.5,
                     end_sec: 3.0,
                     title: "Heavy door creak + metallic thud".to_string(),
+                    category: CueCategory::Sfx,
                     layers: CueLayers {
                         hit: vec!["metal door slam".to_string()],
                         body: vec!["iron hinge creak".to_string()],
@@ -261,6 +262,7 @@ mod tests {
                     start_sec: 4.0,
                     end_sec: 5.2,
                     title: "Cloth rustle + footsteps".to_string(),
+                    category: CueCategory::Foley,
                     layers: CueLayers {
                         hit: vec!["boot step concrete".to_string()],
                         body: vec!["heavy coat rustle".to_string()],
