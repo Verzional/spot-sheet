@@ -77,7 +77,7 @@ spot-deck/
 └── src-tauri/
     ├── Cargo.toml
     ├── tauri.conf.json              # Base cross-platform config (380x840 frameless, alwaysOnTop)
-    ├── tauri.windows.conf.json      # Windows build override injecting bundle.externalBin sidecars
+    ├── tauri.release-windows.conf.json # Explicit Windows release override injecting bundle.externalBin sidecars
     ├── capabilities/
     │   └── default.json             # Explicit Tauri v2 plugin & window permissions
     ├── binaries/                    # Gitignored sidecars (populated by Windows CI)
@@ -226,6 +226,6 @@ CREATE TABLE IF NOT EXISTS projects (
 - **Windows Release Packaging (GitHub Actions):**
   - `.github/workflows/build-windows.yml` runs on `windows-latest`, downloads official Windows x64 binaries (`yt-dlp.exe`, `ffmpeg.exe`, `ffprobe.exe`) into `src-tauri/binaries/` with the `-x86_64-pc-windows-msvc.exe` suffix, and builds with:
     ```bash
-    pnpm tauri build --config src-tauri/tauri.windows.conf.json
+    pnpm tauri build --config src-tauri/tauri.release-windows.conf.json
     ```
-  - `tauri.windows.conf.json` merges `"bundle": { "externalBin": ["binaries/ffmpeg", "binaries/ffprobe", "binaries/yt-dlp"] }` onto the base config, producing a self-contained NSIS installer (`SpotDeck_*_x64-setup.exe`).
+  - `tauri.release-windows.conf.json` merges `"bundle": { "externalBin": ["binaries/ffmpeg", "binaries/ffprobe", "binaries/yt-dlp"] }` onto the base config, producing a self-contained NSIS installer (`SpotDeck_*_x64-setup.exe`).

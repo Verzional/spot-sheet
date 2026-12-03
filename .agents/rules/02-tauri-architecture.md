@@ -23,7 +23,7 @@ Architectural invariants and module boundaries for SpotDeck's React/TypeScript U
 - SpotDeck is developed on **macOS** (`aarch64-apple-darwin`) and targets **Windows 10/11** (`x86_64-pc-windows-msvc`).
 - Gate all `windows` crate imports and Win32 API calls (`CreateToolhelp32Snapshot`, `EnumWindows`, `AttachThreadInput`, `SetForegroundWindow`, `SendInput`) strictly behind `#[cfg(target_os = "windows")]`.
 - Always provide a `#[cfg(not(target_os = "windows"))]` fallback (e.g., clipboard copy returning `{ status: "copied", query }` and `check_soundly_status -> false`) so `cargo clippy` and `cargo test` pass cleanly on macOS.
-- Keep `src-tauri/tauri.conf.json` free of Windows-only `bundle.externalBin` entries; keep sidecar bundling isolated in Windows release override config (`tauri.windows.conf.json`) as documented in `docs/ARCHITECTURE.md`.
+- Keep `src-tauri/tauri.conf.json` free of Windows-only `bundle.externalBin` entries; keep sidecar bundling isolated in an explicit non-reserved release config (`tauri.release-windows.conf.json`, never `tauri.windows.conf.json` which Tauri v2 auto-merges during `cargo test`/`clippy`) as documented in `docs/ARCHITECTURE.md`.
 
 ---
 

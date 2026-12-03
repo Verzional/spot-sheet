@@ -15,7 +15,7 @@
 | **Phase 3** | Soundly Bridge & Freeform Vibe Search | `DONE` | 7 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
 | **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `DONE` | 8 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
 | **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `DONE` | 7 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
-| **Phase 6** | Hardening & Windows NSIS Release CI | `IN PROGRESS` | 4 / 6 | `tauri.windows.conf.json` CI produces working installer |
+| **Phase 6** | Hardening & Windows NSIS Release CI | `IN PROGRESS` | 4 / 6 | `tauri.release-windows.conf.json` CI produces working installer |
 
 **Status Markers:** `[x]` Done · `[~]` In Progress · `[ ]` Todo · `[!]` Blocked
 
@@ -207,11 +207,11 @@ Goal: Lock down edge cases, verify cross-platform release packaging on Windows, 
 - [x] **P6-01 — Resilience & Error UX Pass**
   - Audit and handle missing Gemini API key, rate-limit/network timeouts, unavailable/private YouTube URLs, missing `ffmpeg`/`yt-dlp` binaries, and corrupted/missing cached project files on disk.
 
-- [x] **P6-02 — Windows Release Override Config (`src-tauri/tauri.windows.conf.json`)**
-  - Create `tauri.windows.conf.json` injecting `bundle.externalBin` (`binaries/ffmpeg`, `binaries/ffprobe`, `binaries/yt-dlp`) while keeping `src-tauri/tauri.conf.json` clean for macOS dev.
+- [x] **P6-02 — Windows Release Override Config (`src-tauri/tauri.release-windows.conf.json`)**
+  - Create `tauri.release-windows.conf.json` injecting `bundle.externalBin` (`binaries/ffmpeg`, `binaries/ffprobe`, `binaries/yt-dlp`) while keeping `src-tauri/tauri.conf.json` clean for macOS dev.
 
 - [x] **P6-03 — GitHub Actions Windows CI (`.github/workflows/build-windows.yml`)**
-  - Configure `windows-latest` workflow: install Node/pnpm + Rust toolchain, download `yt-dlp.exe`, `ffmpeg.exe`, `ffprobe.exe` into `src-tauri/binaries/*-x86_64-pc-windows-msvc.exe`, run `pnpm verify`, and execute `pnpm tauri build --config src-tauri/tauri.windows.conf.json`.
+  - Configure `windows-latest` workflow: install Node/pnpm + Rust toolchain, download `yt-dlp.exe`, `ffmpeg.exe`, `ffprobe.exe` into `src-tauri/binaries/*-x86_64-pc-windows-msvc.exe`, run `pnpm verify`, and execute `pnpm tauri build --config src-tauri/tauri.release-windows.conf.json`.
 
 - [x] **P6-04 — Full Cross-Platform Audit**
   - Run `.agents/skills/code-review/SKILL.md` and `.agents/skills/perf-audit/SKILL.md` across the entire codebase, plus `pnpm build && cargo build --manifest-path src-tauri/Cargo.toml` and `pnpm audit:ui`.
