@@ -4195,7 +4195,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "spot-deck"
+name = "spot-sheet"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",

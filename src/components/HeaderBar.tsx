@@ -26,7 +26,7 @@ export function HeaderBar({
           data-tauri-drag-region
           className="truncate text-xs font-semibold tracking-[0.14em] text-studio-text uppercase"
         >
-          SpotDeck
+          SpotSheet
         </span>
       </div>
 
@@ -65,7 +65,7 @@ export function HeaderBar({
         <button
           type="button"
           onClick={onHide}
-          aria-label="Hide SpotDeck to system tray"
+          aria-label="Hide SpotSheet to system tray"
           title="Hide to tray (Alt+Space to restore)"
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-body"
         >

@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    spot_deck_lib::run()
+    spot_sheet_lib::run()
 }

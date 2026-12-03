@@ -687,7 +687,7 @@ mod tests {
         assert!(validate_local_media_path("   ").is_err());
         assert!(validate_local_media_path("/nonexistent/path/video.mp4").is_err());
 
-        let temp_txt = std::env::temp_dir().join("spotdeck_test_unsupported.txt");
+        let temp_txt = std::env::temp_dir().join("spotsheet_test_unsupported.txt");
         fs::write(&temp_txt, b"hello").expect("write temp txt");
         let res = validate_local_media_path(&temp_txt.to_string_lossy());
         let _ = fs::remove_file(&temp_txt);
@@ -711,7 +711,7 @@ mod tests {
 
     #[test]
     fn is_inside_projects_dir_detects_generated_artifacts() {
-        let base = std::env::temp_dir().join("spotdeck_test_app_data");
+        let base = std::env::temp_dir().join("spotsheet_test_app_data");
         let projects = base.join("projects");
         let artifact_dir = projects.join("abc123def456");
         fs::create_dir_all(&artifact_dir).expect("create test projects dir");
@@ -720,7 +720,7 @@ mod tests {
         fs::write(&generated_mov, b"mov").expect("write dummy mov");
         assert!(is_inside_projects_dir(&generated_mov, &base));
 
-        let external_mov = std::env::temp_dir().join("spotdeck_external_clip.mov");
+        let external_mov = std::env::temp_dir().join("spotsheet_external_clip.mov");
         fs::write(&external_mov, b"ext").expect("write external mov");
         assert!(!is_inside_projects_dir(&external_mov, &base));
 

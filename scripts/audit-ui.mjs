@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const DEV_URL = "http://localhost:1420";
-const OUTPUT_DIR = path.join(os.tmpdir(), "spot-deck-ui-audit");
+const OUTPUT_DIR = path.join(os.tmpdir(), "spot-sheet-ui-audit");
 
 const VIEWPORTS = [
   { name: "default-380x840", width: 380, height: 840 },

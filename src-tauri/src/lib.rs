@@ -41,13 +41,13 @@ fn toggle_main_window(app: &AppHandle) {
 
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let toggle_item =
-        MenuItem::with_id(app, TRAY_MENU_TOGGLE_ID, "Show / Hide SpotDeck", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, TRAY_MENU_QUIT_ID, "Quit SpotDeck", true, None::<&str>)?;
+        MenuItem::with_id(app, TRAY_MENU_TOGGLE_ID, "Show / Hide SpotSheet", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, TRAY_MENU_QUIT_ID, "Quit SpotSheet", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&toggle_item, &quit_item])?;
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("SpotDeck (Alt+Space)")
+        .tooltip("SpotSheet (Alt+Space)")
         .show_menu_on_left_click(false)
         .on_menu_event(|app_handle, event| match event.id.as_ref() {
             TRAY_MENU_TOGGLE_ID => toggle_main_window(app_handle),
@@ -94,14 +94,14 @@ pub fn run() {
         .setup(move |app| {
             let app_data_dir = app.path().app_local_data_dir()?;
             fs::create_dir_all(&app_data_dir)?;
-            let db_path = app_data_dir.join("spotdeck.db");
+            let db_path = app_data_dir.join("spotsheet.db");
             let db = Database::open(&db_path).map_err(std::io::Error::other)?;
             app.manage(AppState { db, app_data_dir });
 
             setup_tray(app)?;
 
             if let Err(err) = app.global_shortcut().register(alt_space) {
-                eprintln!("SpotDeck: failed to register Alt+Space shortcut: {err}");
+                eprintln!("SpotSheet: failed to register Alt+Space shortcut: {err}");
             }
 
             Ok(())
@@ -122,5 +122,5 @@ pub fn run() {
             commands::soundly::send_to_soundly,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running SpotDeck");
+        .expect("error while running SpotSheet");
 }
