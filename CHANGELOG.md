@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
+### Added
+- **ai**: add `SFX` / `Foley` / `BG` pass toggles for cue spotting (with Music `MX` & Dialogue `DX` exclusion and Cue Sheet re-spot) and single-select `SFX` / `Foley` / `BG` mode with adaptive layer labels for Vibe Search
+
+### Changed
+- **brand**: rebrand app, bundle identifier (`com.verzional.spot-sheet`), crate names, database (`spotsheet.db`), and CI release artifacts from SpotDeck to **SpotSheet**
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
