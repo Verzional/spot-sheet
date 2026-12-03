@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::commands::ai::optional_api_key;
+use crate::commands::ai::{get_selected_model, optional_api_key};
 use crate::models::{PrepStage, ProjectData};
 use crate::services::gemini;
 use crate::services::transcode::{self, TranscodeArtifacts};
@@ -31,13 +31,15 @@ async fn spot_and_persist_project(
 
     let maybe_key = optional_api_key(&state.db)?;
     if let Some(api_key) = maybe_key {
+        let model = get_selected_model(&state.db)?;
         transcode::emit_progress(
             app,
             PrepStage::Spotting,
-            "Spotting cues with Gemini 3.5 Flash Lite...",
+            format!("Spotting cues with {model}..."),
             Some(80),
         );
-        match gemini::spot_reference_audio(&api_key, Path::new(&project.ai_mp3_path)).await {
+        match gemini::spot_reference_audio(&api_key, &model, Path::new(&project.ai_mp3_path)).await
+        {
             Ok(cues) => {
                 project.cues = cues;
                 state.db.upsert_project(&project)?;

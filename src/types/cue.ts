@@ -50,3 +50,10 @@ export interface PrepProgress {
   message: string;
   percent?: number;
 }
+
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+export interface GeminiModelOption {
+  id: string;
+  display_name: string;
+}

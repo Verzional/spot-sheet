@@ -7,10 +7,10 @@ use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::models::{Cue, CueLayers, VibeLayers};
+use crate::models::{Cue, CueLayers, GeminiModelOption, VibeLayers};
 
-const GEMINI_ENDPOINT: &str =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
+const GEMINI_MODELS_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 const REQUEST_TIMEOUT_SECS: u64 = 30;
 const SPOTTING_TIMEOUT_SECS: u64 = 60;
 const MAX_INLINE_AUDIO_BYTES: usize = 14 * 1024 * 1024;
@@ -209,22 +209,43 @@ fn vibe_request_payload(prompt: &str) -> Value {
     })
 }
 
-async fn post_gemini_json(api_key: &str, timeout_secs: u64, payload: &Value) -> Result<String, String> {
-    let client = build_http_client(timeout_secs)?;
-    let response = client
-        .post(GEMINI_ENDPOINT)
-        .header("x-goog-api-key", api_key)
-        .json(payload)
-        .send()
-        .await
-        .map_err(|err| {
-            if err.is_timeout() {
-                "Gemini request timed out. Please try again.".to_string()
-            } else {
-                "Unable to reach Gemini API. Check your internet connection.".to_string()
-            }
-        })?;
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiModelsListResponse {
+    models: Option<Vec<RawGeminiModel>>,
+}
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawGeminiModel {
+    name: Option<String>,
+    display_name: Option<String>,
+    supported_generation_methods: Option<Vec<String>>,
+}
+
+pub fn normalize_model_id(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed.strip_prefix("models/").unwrap_or(trimmed).trim();
+    if stripped.is_empty() {
+        return Err("Gemini model ID cannot be empty.".to_string());
+    }
+    if !stripped
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(
+            "Gemini model ID may only contain letters, digits, '-', '_', and '.'.".to_string(),
+        );
+    }
+    Ok(stripped.to_string())
+}
+
+fn generate_content_url(model_id: &str) -> Result<String, String> {
+    let normalized = normalize_model_id(model_id)?;
+    Ok(format!("{GEMINI_MODELS_BASE}/{normalized}:generateContent"))
+}
+
+async fn read_gemini_response(response: reqwest::Response) -> Result<String, String> {
     let status = response.status();
     let body = response
         .text()
@@ -238,14 +259,153 @@ async fn post_gemini_json(api_key: &str, timeout_secs: u64, payload: &Value) -> 
     Ok(body)
 }
 
-pub async fn translate_vibe(api_key: &str, prompt: &str) -> Result<VibeLayers, String> {
+async fn send_gemini_request(request: reqwest::RequestBuilder) -> Result<String, String> {
+    let response = request.send().await.map_err(|err| {
+        if err.is_timeout() {
+            "Gemini request timed out. Please try again.".to_string()
+        } else {
+            "Unable to reach Gemini API. Check your internet connection.".to_string()
+        }
+    })?;
+    read_gemini_response(response).await
+}
+
+async fn post_gemini_json(
+    api_key: &str,
+    model_id: &str,
+    timeout_secs: u64,
+    payload: &Value,
+) -> Result<String, String> {
+    let url = generate_content_url(model_id)?;
+    let client = build_http_client(timeout_secs)?;
+    let request = client
+        .post(url)
+        .header("x-goog-api-key", api_key)
+        .json(payload);
+    send_gemini_request(request).await
+}
+
+fn is_latest_alias(id: &str) -> bool {
+    matches!(
+        id,
+        "gemini-flash-latest" | "gemini-flash-lite-latest" | "gemini-pro-latest"
+    )
+}
+
+fn parse_gemini_version(id: &str) -> Option<(u32, u32)> {
+    let rest = id.strip_prefix("gemini-")?;
+    let version_token = rest.split('-').next()?;
+    let mut parts = version_token.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts
+        .next()
+        .and_then(|part| part.parse::<u32>().ok())
+        .unwrap_or(0);
+    Some((major, minor))
+}
+
+fn is_spotdeck_candidate_model(id: &str) -> bool {
+    const EXCLUDED_TOKENS: &[&str] = &[
+        "-image",
+        "-tts",
+        "-live",
+        "-native-audio",
+        "-customtools",
+        "-computer-use",
+        "-robotics",
+        "-deep-research",
+        "embedding",
+        "-vision",
+        "-exp",
+    ];
+
+    if !id.starts_with("gemini-") || EXCLUDED_TOKENS.iter().any(|token| id.contains(token)) {
+        return false;
+    }
+
+    is_latest_alias(id) || parse_gemini_version(id).is_some_and(|(major, _)| major >= 3)
+}
+
+fn model_sort_key(id: &str) -> (u8, std::cmp::Reverse<(u32, u32)>, &str) {
+    if id == DEFAULT_GEMINI_MODEL {
+        (0, std::cmp::Reverse((u32::MAX, u32::MAX)), id)
+    } else if is_latest_alias(id) {
+        (2, std::cmp::Reverse((0, 0)), id)
+    } else {
+        let version = parse_gemini_version(id).unwrap_or((0, 0));
+        (1, std::cmp::Reverse(version), id)
+    }
+}
+
+pub fn parse_models_response_body(body: &str) -> Result<Vec<GeminiModelOption>, String> {
+    let parsed: GeminiModelsListResponse = serde_json::from_str(body)
+        .map_err(|err| format!("Failed to parse Gemini models list: {err}"))?;
+
+    let mut seen = HashSet::new();
+    let mut options = Vec::new();
+
+    for raw in parsed.models.unwrap_or_default() {
+        let supports_generate = raw
+            .supported_generation_methods
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .any(|method| method == "generateContent");
+        if !supports_generate {
+            continue;
+        }
+
+        let Some(name) = raw.name else {
+            continue;
+        };
+        let Ok(id) = normalize_model_id(&name) else {
+            continue;
+        };
+        if !is_spotdeck_candidate_model(&id) || !seen.insert(id.clone()) {
+            continue;
+        }
+
+        let display_name = raw
+            .display_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| id.clone());
+
+        options.push(GeminiModelOption { id, display_name });
+    }
+
+    let present_ids: HashSet<String> = options.iter().map(|opt| opt.id.clone()).collect();
+    options.retain(|opt| {
+        opt.id
+            .strip_suffix("-preview")
+            .is_none_or(|base| !present_ids.contains(base))
+    });
+
+    options.sort_by(|a, b| model_sort_key(&a.id).cmp(&model_sort_key(&b.id)));
+
+    Ok(options)
+}
+
+pub async fn list_gemini_models(api_key: &str) -> Result<Vec<GeminiModelOption>, String> {
+    let client = build_http_client(REQUEST_TIMEOUT_SECS)?;
+    let url = format!("{GEMINI_MODELS_BASE}?pageSize=100");
+    let request = client.get(url).header("x-goog-api-key", api_key);
+    let body = send_gemini_request(request).await?;
+    parse_models_response_body(&body)
+}
+
+pub async fn translate_vibe(
+    api_key: &str,
+    model_id: &str,
+    prompt: &str,
+) -> Result<VibeLayers, String> {
     let trimmed_prompt = prompt.trim();
     if trimmed_prompt.is_empty() {
         return Err("Describe a sound before searching.".to_string());
     }
 
     let payload = vibe_request_payload(trimmed_prompt);
-    let body = post_gemini_json(api_key, REQUEST_TIMEOUT_SECS, &payload).await?;
+    let body = post_gemini_json(api_key, model_id, REQUEST_TIMEOUT_SECS, &payload).await?;
     parse_vibe_response_body(&body)
 }
 
@@ -375,7 +535,11 @@ pub fn validate_audio_payload_size(len: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn spot_reference_audio(api_key: &str, ai_mp3_path: &Path) -> Result<Vec<Cue>, String> {
+pub async fn spot_reference_audio(
+    api_key: &str,
+    model_id: &str,
+    ai_mp3_path: &Path,
+) -> Result<Vec<Cue>, String> {
     let bytes = tokio::fs::read(ai_mp3_path)
         .await
         .map_err(|err| format!("Failed to read prepared audio for spotting: {err}"))?;
@@ -383,7 +547,7 @@ pub async fn spot_reference_audio(api_key: &str, ai_mp3_path: &Path) -> Result<V
 
     let encoded = BASE64_STANDARD.encode(&bytes);
     let payload = spotting_request_payload(&encoded);
-    let body = post_gemini_json(api_key, SPOTTING_TIMEOUT_SECS, &payload).await?;
+    let body = post_gemini_json(api_key, model_id, SPOTTING_TIMEOUT_SECS, &payload).await?;
     parse_spotting_response_body(&body)
 }
 
@@ -481,5 +645,121 @@ mod tests {
         assert!(validate_audio_payload_size(480_000).is_ok());
         assert!(validate_audio_payload_size(MAX_INLINE_AUDIO_BYTES).is_ok());
         assert!(validate_audio_payload_size(MAX_INLINE_AUDIO_BYTES + 1).is_err());
+    }
+
+    #[test]
+    fn normalize_model_id_strips_prefix_and_rejects_invalid_chars() {
+        assert_eq!(
+            normalize_model_id(" models/gemini-3.5-flash-lite ").expect("valid model"),
+            "gemini-3.5-flash-lite"
+        );
+        assert_eq!(
+            normalize_model_id("gemini-3.8-flash").expect("valid bare model"),
+            "gemini-3.8-flash"
+        );
+        assert!(normalize_model_id("   ").is_err());
+        assert!(normalize_model_id("gemini/../../evil").is_err());
+        assert!(normalize_model_id("gemini?key=123").is_err());
+    }
+
+    #[test]
+    fn parse_models_response_filters_to_generate_content_gemini_models() {
+        let body = r#"{
+            "models": [
+                {
+                    "name": "models/gemini-flash-latest",
+                    "displayName": "Gemini Flash Latest",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.1-flash-lite-preview",
+                    "displayName": "Gemini 3.1 Flash Lite Preview",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.1-flash-lite",
+                    "displayName": "Gemini 3.1 Flash Lite",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3-flash-preview",
+                    "displayName": "Gemini 3 Flash Preview",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.5-flash-lite",
+                    "displayName": "Gemini 3.5 Flash-Lite",
+                    "supportedGenerationMethods": ["generateContent", "countTokens"]
+                },
+                {
+                    "name": "models/gemini-3.5-flash-lite",
+                    "displayName": "Duplicate Should Skip",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-2.5-flash",
+                    "displayName": "Gemini 2.5 Flash",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-2.5-flash-image",
+                    "displayName": "Nano Banana",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.1-flash-image",
+                    "displayName": "Nano Banana 2",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-2.5-flash-preview-tts",
+                    "displayName": "Gemini 2.5 Flash Preview TTS",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.1-pro-preview-customtools",
+                    "displayName": "Gemini 3.1 Pro Preview Custom Tools",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/text-embedding-004",
+                    "displayName": "Embedding Model",
+                    "supportedGenerationMethods": ["embedContent"]
+                },
+                {
+                    "name": "models/gemini-pro-vision-legacy",
+                    "displayName": "No Generate Content",
+                    "supportedGenerationMethods": ["countTokens"]
+                },
+                {
+                    "name": "models/gemma-3-27b-it",
+                    "displayName": "Gemma 3",
+                    "supportedGenerationMethods": ["generateContent"]
+                }
+            ]
+        }"#;
+
+        let models = parse_models_response_body(body).expect("parse models list");
+        assert_eq!(
+            models,
+            vec![
+                GeminiModelOption {
+                    id: "gemini-3.5-flash-lite".to_string(),
+                    display_name: "Gemini 3.5 Flash-Lite".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-3.1-flash-lite".to_string(),
+                    display_name: "Gemini 3.1 Flash Lite".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-3-flash-preview".to_string(),
+                    display_name: "Gemini 3 Flash Preview".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-flash-latest".to_string(),
+                    display_name: "Gemini Flash Latest".to_string(),
+                },
+            ]
+        );
     }
 }

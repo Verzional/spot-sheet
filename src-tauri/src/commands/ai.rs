@@ -3,8 +3,8 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::models::{PrepStage, ProjectData, VibeLayers};
-use crate::services::db::{Database, SETTING_GEMINI_API_KEY};
+use crate::models::{GeminiModelOption, PrepStage, ProjectData, VibeLayers};
+use crate::services::db::{Database, SETTING_GEMINI_API_KEY, SETTING_GEMINI_MODEL};
 use crate::services::{gemini, transcode};
 
 fn save_api_key_inner(db: &Database, api_key: &str) -> Result<(), String> {
@@ -29,6 +29,23 @@ pub(crate) fn require_api_key(db: &Database) -> Result<String, String> {
     optional_api_key(db)?.ok_or_else(|| {
         "Gemini API key is not configured. Open Settings to add your key.".to_string()
     })
+}
+
+pub(crate) fn get_selected_model(db: &Database) -> Result<String, String> {
+    let stored = db.get_setting(SETTING_GEMINI_MODEL)?;
+    match stored {
+        Some(raw) => match gemini::normalize_model_id(&raw) {
+            Ok(valid) => Ok(valid),
+            Err(_) => Ok(gemini::DEFAULT_GEMINI_MODEL.to_string()),
+        },
+        None => Ok(gemini::DEFAULT_GEMINI_MODEL.to_string()),
+    }
+}
+
+fn save_gemini_model_inner(db: &Database, model: &str) -> Result<String, String> {
+    let normalized = gemini::normalize_model_id(model)?;
+    db.upsert_setting(SETTING_GEMINI_MODEL, &normalized)?;
+    Ok(normalized)
 }
 
 fn toggle_cue_done_inner(
@@ -56,6 +73,31 @@ pub fn get_api_key(state: State<'_, AppState>) -> Result<Option<String>, String>
 }
 
 #[tauri::command]
+pub fn get_gemini_model(state: State<'_, AppState>) -> Result<String, String> {
+    get_selected_model(&state.db)
+}
+
+#[tauri::command]
+pub fn save_gemini_model(state: State<'_, AppState>, model: String) -> Result<String, String> {
+    save_gemini_model_inner(&state.db, &model)
+}
+
+#[tauri::command]
+pub async fn list_gemini_models(
+    state: State<'_, AppState>,
+    api_key_override: Option<String>,
+) -> Result<Vec<GeminiModelOption>, String> {
+    let api_key = match api_key_override
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+    {
+        Some(key) => key,
+        None => require_api_key(&state.db)?,
+    };
+    gemini::list_gemini_models(&api_key).await
+}
+
+#[tauri::command]
 pub async fn translate_vibe(
     state: State<'_, AppState>,
     prompt: String,
@@ -65,7 +107,8 @@ pub async fn translate_vibe(
         return Err("Describe a sound before searching.".to_string());
     }
     let api_key = require_api_key(&state.db)?;
-    gemini::translate_vibe(&api_key, trimmed).await
+    let model = get_selected_model(&state.db)?;
+    gemini::translate_vibe(&api_key, &model, trimmed).await
 }
 
 #[tauri::command]
@@ -90,6 +133,7 @@ pub async fn spot_project_cues(
     }
 
     let api_key = require_api_key(&state.db)?;
+    let model = get_selected_model(&state.db)?;
     let mut project = state
         .db
         .find_project_by_id(pid)?
@@ -102,11 +146,16 @@ pub async fn spot_project_cues(
     transcode::emit_progress(
         &app,
         PrepStage::Spotting,
-        "Spotting cues with Gemini 3.5 Flash Lite...",
+        format!("Spotting cues with {model}..."),
         Some(80),
     );
 
-    let cues = match gemini::spot_reference_audio(&api_key, Path::new(&project.ai_mp3_path)).await
+    let cues = match gemini::spot_reference_audio(
+        &api_key,
+        &model,
+        Path::new(&project.ai_mp3_path),
+    )
+    .await
     {
         Ok(spotted) => spotted,
         Err(err) => {
@@ -182,5 +231,24 @@ mod tests {
             .expect("query")
             .expect("exists");
         assert!(reloaded.cues[0].completed);
+    }
+
+    #[test]
+    fn gemini_model_defaults_normalizes_and_persists() {
+        let db = Database::new_in_memory().expect("in-memory db");
+        assert_eq!(
+            get_selected_model(&db).expect("default model"),
+            gemini::DEFAULT_GEMINI_MODEL
+        );
+
+        let saved = save_gemini_model_inner(&db, " models/gemini-3.8-flash ").expect("save model");
+        assert_eq!(saved, "gemini-3.8-flash");
+        assert_eq!(
+            get_selected_model(&db).expect("persisted model"),
+            "gemini-3.8-flash"
+        );
+
+        assert!(save_gemini_model_inner(&db, "   ").is_err());
+        assert!(save_gemini_model_inner(&db, "gemini/bad").is_err());
     }
 }

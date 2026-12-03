@@ -3,11 +3,13 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type {
-  PrepProgress,
-  ProjectData,
-  SoundlyDispatchResult,
-  VibeLayers,
+import {
+  DEFAULT_GEMINI_MODEL,
+  type GeminiModelOption,
+  type PrepProgress,
+  type ProjectData,
+  type SoundlyDispatchResult,
+  type VibeLayers,
 } from "@/types/cue";
 
 // Minimal 1x1 transparent PNG data URI so native OLE/OS drag never fails due to missing icon paths.
@@ -88,6 +90,31 @@ export async function getApiKey(): Promise<string | null> {
     return null;
   }
   return invoke<string | null>("get_api_key");
+}
+
+export async function getGeminiModel(): Promise<string> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return invoke<string>("get_gemini_model");
+}
+
+export async function saveGeminiModel(model: string): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Model configuration requires the SpotDeck desktop runtime.");
+  }
+  return invoke<string>("save_gemini_model", { model });
+}
+
+export async function listGeminiModels(
+  apiKeyOverride?: string,
+): Promise<GeminiModelOption[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<GeminiModelOption[]>("list_gemini_models", {
+    apiKeyOverride: apiKeyOverride?.trim() || null,
+  });
 }
 
 export async function setWindowAlwaysOnTop(

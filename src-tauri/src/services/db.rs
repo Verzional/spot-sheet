@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::models::{Cue, ProjectData};
 
 pub const SETTING_GEMINI_API_KEY: &str = "gemini_api_key";
+pub const SETTING_GEMINI_MODEL: &str = "gemini_model";
 
 const SCHEMA_SQL: &str = r#"
 PRAGMA journal_mode = WAL;

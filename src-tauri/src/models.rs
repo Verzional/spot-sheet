@@ -70,6 +70,12 @@ pub struct PrepProgress {
     pub percent: Option<u8>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GeminiModelOption {
+    pub id: String,
+    pub display_name: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

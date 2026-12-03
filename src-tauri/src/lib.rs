@@ -109,6 +109,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ai::save_api_key,
             commands::ai::get_api_key,
+            commands::ai::get_gemini_model,
+            commands::ai::save_gemini_model,
+            commands::ai::list_gemini_models,
             commands::ai::translate_vibe,
             commands::ai::toggle_cue_done,
             commands::ai::spot_project_cues,
