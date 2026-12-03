@@ -102,7 +102,7 @@ pub async fn spot_project_cues(
     transcode::emit_progress(
         &app,
         PrepStage::Spotting,
-        "Spotting cues with Gemini 2.5 Flash...",
+        "Spotting cues with Gemini 3.5 Flash Lite...",
         Some(80),
     );
 

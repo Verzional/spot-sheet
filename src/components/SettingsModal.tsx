@@ -100,7 +100,7 @@ export function SettingsModal({
 
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
           <div className="flex items-center justify-between rounded-lg border border-studio-border bg-studio-canvas px-3 py-2 text-[11px]">
-            <span className="text-studio-muted">Gemini 2.5 Flash Key</span>
+            <span className="text-studio-muted">Gemini 3.5 Flash Lite Key</span>
             {hasSavedKey ? (
               <span className="inline-flex items-center gap-1 font-medium text-status-online">
                 <CheckCircle2 className="h-3.5 w-3.5" />

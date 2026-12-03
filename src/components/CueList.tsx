@@ -93,7 +93,7 @@ function renderEmptyOrUnspotted(
       </p>
       <p className="max-w-[250px] text-[11px] leading-relaxed text-studio-subtle">
         {hasApiKey
-          ? "Audio is normalized. Run Gemini 2.5 Flash spotting to generate timestamped Soundly cue cards."
+          ? "Audio is normalized. Run Gemini 3.5 Flash Lite spotting to generate timestamped Soundly cue cards."
           : "Add your Gemini API key in Settings to automatically spot cues from this reference audio."}
       </p>
       {hasApiKey ? (
