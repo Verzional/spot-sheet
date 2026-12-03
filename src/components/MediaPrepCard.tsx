@@ -17,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  getLatestProject,
   onFileDrop,
   onPrepProgress,
   prepLocalFile,
@@ -30,6 +31,7 @@ export interface MediaPrepCardProps {
   project: ProjectData | null;
   onProjectReady: (project: ProjectData) => void;
   onNotify: (message: string, variant?: ToastVariant) => void;
+  onOpenSettings: () => void;
 }
 
 const SUPPORTED_VIDEO_RE = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
@@ -38,6 +40,7 @@ export function MediaPrepCard({
   project,
   onProjectReady,
   onNotify,
+  onOpenSettings,
 }: MediaPrepCardProps): JSX.Element {
   const [urlInput, setUrlInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,6 +79,17 @@ export function MediaPrepCard({
     };
   }, []);
 
+  const syncTranscodedFallback = useCallback(async (): Promise<void> => {
+    try {
+      const latest = await getLatestProject();
+      if (latest) {
+        onProjectReady(latest);
+      }
+    } catch {
+      // Ignore secondary sync error; primary error message already surfaced.
+    }
+  }, [onProjectReady]);
+
   const runLocalPrep = useCallback(
     async (filePath: string): Promise<void> => {
       if (busyRef.current) {
@@ -94,6 +108,7 @@ export function MediaPrepCard({
         onProjectReady(prepped);
         onNotify(`Prepped '${prepped.title}' for Pro Tools`, "success");
       } catch (err: unknown) {
+        await syncTranscodedFallback();
         const message =
           err instanceof Error
             ? err.message
@@ -106,7 +121,7 @@ export function MediaPrepCard({
         setBusy(false);
       }
     },
-    [onNotify, onProjectReady],
+    [onNotify, onProjectReady, syncTranscodedFallback],
   );
 
   useEffect(() => {
@@ -167,6 +182,7 @@ export function MediaPrepCard({
       setUrlInput("");
       onNotify(`Prepped '${prepped.title}' for Pro Tools`, "success");
     } catch (err: unknown) {
+      await syncTranscodedFallback();
       const message =
         err instanceof Error
           ? err.message
@@ -267,12 +283,21 @@ export function MediaPrepCard({
       )}
 
       {error && !busy && (
-        <p
+        <div
           role="alert"
-          className="mt-2 rounded-lg border border-status-error/30 bg-status-error/10 px-2.5 py-1.5 text-[11px] leading-snug text-status-error"
+          className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-status-error/30 bg-status-error/10 px-2.5 py-1.5 text-[11px] leading-snug text-status-error"
         >
-          {error}
-        </p>
+          <span className="min-w-0">{error}</span>
+          {error.toLowerCase().includes("settings") && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="shrink-0 rounded border border-status-error/40 bg-studio-canvas px-2 py-0.5 text-[10px] font-medium text-studio-text transition-colors hover:bg-studio-elevated"
+            >
+              Settings
+            </button>
+          )}
+        </div>
       )}
 
       {project && (

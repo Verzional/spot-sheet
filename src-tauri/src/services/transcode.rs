@@ -474,6 +474,24 @@ async fn transcode_media_bundle(
     Ok((video_pt, ref_wav, ai_mp3))
 }
 
+pub fn classify_yt_dlp_error(stderr: &str) -> String {
+    let lower = stderr.to_ascii_lowercase();
+    if lower.contains("private video") {
+        return "This YouTube video is private and cannot be downloaded.".to_string();
+    }
+    if lower.contains("video unavailable") || lower.contains("this video is unavailable") {
+        return "This YouTube video is unavailable or has been removed.".to_string();
+    }
+    if lower.contains("confirm your age") || lower.contains("sign in to confirm") {
+        return "This YouTube video is age-restricted or requires sign-in.".to_string();
+    }
+    if lower.contains("http error 429") || lower.contains("too many requests") {
+        return "YouTube rate-limited the download request. Wait a moment and try again."
+            .to_string();
+    }
+    format!("yt-dlp failed to download clip: {}", summarize_stderr(stderr))
+}
+
 pub async fn prep_youtube(
     app: &AppHandle,
     app_data_dir: &Path,
@@ -524,10 +542,7 @@ pub async fn prep_youtube(
     let dl_output = run_tool(app, "yt-dlp", &download_args).await?;
     if !dl_output.success {
         let _ = fs::remove_file(&source_mp4);
-        return Err(format!(
-            "yt-dlp failed to download clip: {}",
-            summarize_stderr(&dl_output.stderr)
-        ));
+        return Err(classify_yt_dlp_error(&dl_output.stderr));
     }
 
     let transcode_result = transcode_media_bundle(app, &source_mp4, &project_dir).await;
@@ -635,5 +650,20 @@ mod tests {
         let res = validate_local_media_path(&temp_txt.to_string_lossy());
         let _ = fs::remove_file(&temp_txt);
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn classify_yt_dlp_error_maps_common_youtube_failures() {
+        assert!(classify_yt_dlp_error("ERROR: [youtube] abc: Private video").contains("private"));
+        assert!(
+            classify_yt_dlp_error("ERROR: [youtube] abc: Video unavailable")
+                .contains("unavailable")
+        );
+        assert!(
+            classify_yt_dlp_error("ERROR: Sign in to confirm your age")
+                .contains("age-restricted")
+        );
+        assert!(classify_yt_dlp_error("HTTP Error 429: Too Many Requests").contains("rate-limited"));
+        assert!(classify_yt_dlp_error("ERROR: network reset").contains("network reset"));
     }
 }

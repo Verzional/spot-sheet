@@ -225,6 +225,7 @@ function App(): JSX.Element {
           project={project}
           onProjectReady={applyProject}
           onNotify={showToast}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         <CueList

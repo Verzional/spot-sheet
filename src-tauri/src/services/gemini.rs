@@ -13,6 +13,7 @@ const GEMINI_ENDPOINT: &str =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 const REQUEST_TIMEOUT_SECS: u64 = 30;
 const SPOTTING_TIMEOUT_SECS: u64 = 60;
+const MAX_INLINE_AUDIO_BYTES: usize = 14 * 1024 * 1024;
 
 const VIBE_SYSTEM_PROMPT: &str = r#"You are a supervising sound designer translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud search queries using Universal Category System (UCS) conventions.
 
@@ -361,13 +362,24 @@ fn spotting_request_payload(encoded_audio_b64: &str) -> Value {
     })
 }
 
+pub fn validate_audio_payload_size(len: usize) -> Result<(), String> {
+    if len == 0 {
+        return Err("Prepared reference audio file is empty.".to_string());
+    }
+    if len > MAX_INLINE_AUDIO_BYTES {
+        return Err(
+            "Reference audio exceeds the inline Gemini spotting size limit (~30 minutes at 64kbps). Trim the clip before spotting."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 pub async fn spot_reference_audio(api_key: &str, ai_mp3_path: &Path) -> Result<Vec<Cue>, String> {
     let bytes = tokio::fs::read(ai_mp3_path)
         .await
         .map_err(|err| format!("Failed to read prepared audio for spotting: {err}"))?;
-    if bytes.is_empty() {
-        return Err("Prepared reference audio file is empty.".to_string());
-    }
+    validate_audio_payload_size(bytes.len())?;
 
     let encoded = BASE64_STANDARD.encode(&bytes);
     let payload = spotting_request_payload(&encoded);
@@ -461,5 +473,13 @@ mod tests {
             }]
         }"#;
         assert!(parse_spotting_response_body(body).is_err());
+    }
+
+    #[test]
+    fn validate_audio_payload_size_rejects_empty_and_oversized() {
+        assert!(validate_audio_payload_size(0).is_err());
+        assert!(validate_audio_payload_size(480_000).is_ok());
+        assert!(validate_audio_payload_size(MAX_INLINE_AUDIO_BYTES).is_ok());
+        assert!(validate_audio_payload_size(MAX_INLINE_AUDIO_BYTES + 1).is_err());
     }
 }
