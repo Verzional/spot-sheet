@@ -9,7 +9,6 @@ import {
   type PrepProgress,
   type ProjectData,
   type SoundlyDispatchResult,
-  type SpottingCategories,
   type VibeLayers,
   type VibeMode,
 } from "@/types/cue";
@@ -50,24 +49,12 @@ export async function translateVibe(
   });
 }
 
-export async function prepYoutubeClip(
-  url: string,
-  categories?: SpottingCategories,
-): Promise<ProjectData> {
-  return invoke<ProjectData>("prep_youtube_clip", {
-    url,
-    categories: categories ?? null,
-  });
+export async function prepYoutubeClip(url: string): Promise<ProjectData> {
+  return invoke<ProjectData>("prep_youtube_clip", { url });
 }
 
-export async function prepLocalFile(
-  filePath: string,
-  categories?: SpottingCategories,
-): Promise<ProjectData> {
-  return invoke<ProjectData>("prep_local_file", {
-    filePath,
-    categories: categories ?? null,
-  });
+export async function prepLocalFile(filePath: string): Promise<ProjectData> {
+  return invoke<ProjectData>("prep_local_file", { filePath });
 }
 
 export async function getLatestProject(): Promise<ProjectData | null> {
@@ -87,12 +74,8 @@ export async function toggleCueDone(
 
 export async function spotProjectCues(
   projectId: string,
-  categories?: SpottingCategories,
 ): Promise<ProjectData> {
-  return invoke<ProjectData>("spot_project_cues", {
-    projectId,
-    categories: categories ?? null,
-  });
+  return invoke<ProjectData>("spot_project_cues", { projectId });
 }
 
 export function resolveAudioAssetUrl(filePath: string): string {

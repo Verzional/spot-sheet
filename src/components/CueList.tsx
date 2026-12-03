@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -12,11 +12,13 @@ import {
   Sparkles,
 } from "lucide-react";
 import { formatTimecode } from "@/hooks/useCueAudio";
-import type {
-  Cue,
-  CueLayers,
-  ProjectData,
-  SpottingCategories,
+import {
+  DEFAULT_CUE_FILTER,
+  type Cue,
+  type CueCategory,
+  type CueFilter,
+  type CueLayers,
+  type ProjectData,
 } from "@/types/cue";
 
 export interface CueListProps {
@@ -24,25 +26,23 @@ export interface CueListProps {
   activeCueId: string | null;
   isPlaying: boolean;
   spotting: boolean;
-  spottingCategories: SpottingCategories;
   hasApiKey: boolean;
   geminiModel: string;
   onSelectCue: (cueId: string) => void;
   onPlayCue: (cueId: string) => void;
   onToggleCueDone: (cueId: string, completed: boolean) => void;
-  onToggleSpottingCategory: (category: keyof SpottingCategories) => void;
   onSelectQuery: (query: string) => Promise<void>;
   onSpotCues: () => Promise<void>;
   onOpenSettings: () => void;
 }
 
-interface SpottingPassOption {
-  key: keyof SpottingCategories;
+interface CueFilterOption {
+  key: CueCategory;
   label: string;
   description: string;
 }
 
-const SPOTTING_PASS_OPTIONS: readonly SpottingPassOption[] = [
+const CUE_FILTER_OPTIONS: readonly CueFilterOption[] = [
   {
     key: "sfx",
     label: "SFX",
@@ -59,6 +59,19 @@ const SPOTTING_PASS_OPTIONS: readonly SpottingPassOption[] = [
     description: "Room tones, environments, weather beds, walla, and hums",
   },
 ];
+
+function formatActiveFilterLabels(filter: CueFilter): string {
+  const activeLabels = CUE_FILTER_OPTIONS.filter((opt) => filter[opt.key]).map(
+    (opt) => opt.label,
+  );
+  if (activeLabels.length === 1) {
+    return activeLabels[0];
+  }
+  if (activeLabels.length === 2) {
+    return `${activeLabels[0]} or ${activeLabels[1]}`;
+  }
+  return "matching";
+}
 
 interface CueLayerMeta {
   key: keyof CueLayers;
@@ -160,23 +173,36 @@ export function CueList({
   activeCueId,
   isPlaying,
   spotting,
-  spottingCategories,
   hasApiKey,
   geminiModel,
   onSelectCue,
   onPlayCue,
   onToggleCueDone,
-  onToggleSpottingCategory,
   onSelectQuery,
   onSpotCues,
   onOpenSettings,
 }: CueListProps): JSX.Element {
+  const [filter, setFilter] = useState<CueFilter>(DEFAULT_CUE_FILTER);
+
   const cues: readonly Cue[] = project?.cues ?? [];
   const completedCount = cues.filter((cue) => cue.completed).length;
-  const enabledPassCount =
-    Number(spottingCategories.sfx) +
-    Number(spottingCategories.foley) +
-    Number(spottingCategories.bg);
+  const enabledFilterCount =
+    Number(filter.sfx) + Number(filter.foley) + Number(filter.bg);
+  const visibleCues = cues.filter((cue) => filter[cue.category ?? "sfx"]);
+
+  const handleToggleFilter = (category: CueCategory): void => {
+    setFilter((prev) => {
+      const activeCount = Number(prev.sfx) + Number(prev.foley) + Number(prev.bg);
+      if (prev[category] && activeCount <= 1) {
+        return prev;
+      }
+      return { ...prev, [category]: !prev[category] };
+    });
+  };
+
+  const handleShowAll = (): void => {
+    setFilter(DEFAULT_CUE_FILTER);
+  };
 
   return (
     <section
@@ -201,10 +227,10 @@ export function CueList({
               onClick={() => {
                 void onSpotCues();
               }}
-              aria-label="Re-spot cues with selected passes"
+              aria-label="Re-spot cues with AI"
               title={
                 hasApiKey
-                  ? "Re-spot cues with selected passes"
+                  ? "Re-spot cues with AI"
                   : "Add Gemini API key in Settings to spot cues"
               }
               className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body"
@@ -219,31 +245,30 @@ export function CueList({
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-studio-border/60 px-3 py-1.5">
         <span className="text-[10px] font-medium text-studio-subtle">
-          Passes
+          Filter
         </span>
-        <div className="flex items-center gap-1" role="group" aria-label="Spotting pass filters">
-          {SPOTTING_PASS_OPTIONS.map((pass) => {
-            const active = spottingCategories[pass.key];
-            const isSoleActive = active && enabledPassCount <= 1;
+        <div className="flex items-center gap-1" role="group" aria-label="Cue category filters">
+          {CUE_FILTER_OPTIONS.map((option) => {
+            const active = filter[option.key];
+            const isSoleActive = active && enabledFilterCount <= 1;
             return (
               <button
-                key={pass.key}
+                key={option.key}
                 type="button"
-                disabled={spotting}
                 aria-pressed={active}
-                onClick={() => onToggleSpottingCategory(pass.key)}
+                onClick={() => handleToggleFilter(option.key)}
                 title={
                   isSoleActive
-                    ? "At least one pass must stay enabled"
-                    : `${pass.label}: ${pass.description}`
+                    ? "At least one filter must stay active"
+                    : `${option.label}: ${option.description}`
                 }
-                className={`inline-flex h-6 items-center rounded-md px-2 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-layer-body ${
+                className={`inline-flex h-6 items-center rounded-md px-2 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${
                   active
                     ? "bg-layer-body/15 text-layer-body"
                     : "text-studio-subtle hover:bg-studio-elevated hover:text-studio-muted"
                 }`}
               >
-                {pass.label}
+                {option.label}
               </button>
             );
           })}
@@ -260,7 +285,22 @@ export function CueList({
               onSpotCues,
               onOpenSettings,
             )
-          : cues.map((cue) => {
+          : visibleCues.length === 0
+            ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-6 text-center">
+                <p className="text-xs text-studio-subtle">
+                  No {formatActiveFilterLabels(filter)} cues spotted in this clip.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleShowAll}
+                  className="rounded px-2 py-0.5 text-[11px] font-medium text-layer-body transition-colors hover:bg-layer-body/10 focus-visible:outline-2 focus-visible:outline-layer-body"
+                >
+                  Show all
+                </button>
+              </div>
+              )
+            : visibleCues.map((cue) => {
               const isSelected = cue.id === activeCueId;
               const isCuePlaying = isSelected && isPlaying;
 

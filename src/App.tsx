@@ -20,10 +20,8 @@ import {
 } from "@/lib/tauri";
 import {
   DEFAULT_GEMINI_MODEL,
-  DEFAULT_SPOTTING_CATEGORIES,
   type Cue,
   type ProjectData,
-  type SpottingCategories,
 } from "@/types/cue";
 import "./App.css";
 
@@ -36,9 +34,6 @@ function App(): JSX.Element {
   const [playTrigger, setPlayTrigger] = useState(0);
   const [isCuePlaying, setIsCuePlaying] = useState(false);
   const [spotting, setSpotting] = useState(false);
-  const [spottingCategories, setSpottingCategories] = useState<SpottingCategories>(
-    DEFAULT_SPOTTING_CATEGORIES,
-  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -205,27 +200,13 @@ function App(): JSX.Element {
     [project, showToast],
   );
 
-  const handleToggleSpottingCategory = useCallback(
-    (category: keyof SpottingCategories): void => {
-      setSpottingCategories((prev) => {
-        const enabledCount =
-          Number(prev.sfx) + Number(prev.foley) + Number(prev.bg);
-        if (prev[category] && enabledCount <= 1) {
-          return prev;
-        }
-        return { ...prev, [category]: !prev[category] };
-      });
-    },
-    [],
-  );
-
   const handleSpotCues = useCallback(async (): Promise<void> => {
     if (!project || spotting) {
       return;
     }
     setSpotting(true);
     try {
-      const spottedProject = await spotProjectCues(project.id, spottingCategories);
+      const spottedProject = await spotProjectCues(project.id);
       applyProject(spottedProject);
       showToast(`Spotted ${spottedProject.cues.length} cues`, "success");
     } catch (err: unknown) {
@@ -239,7 +220,7 @@ function App(): JSX.Element {
     } finally {
       setSpotting(false);
     }
-  }, [applyProject, project, showToast, spotting, spottingCategories]);
+  }, [applyProject, project, showToast, spotting]);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-studio-canvas text-studio-text">
@@ -264,7 +245,6 @@ function App(): JSX.Element {
 
         <MediaPrepCard
           project={project}
-          spottingCategories={spottingCategories}
           onProjectReady={applyProject}
           onNotify={showToast}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -275,13 +255,11 @@ function App(): JSX.Element {
           activeCueId={activeCueId}
           isPlaying={isCuePlaying}
           spotting={spotting}
-          spottingCategories={spottingCategories}
           hasApiKey={Boolean(apiKey)}
           geminiModel={geminiModel}
           onSelectCue={handleSelectCue}
           onPlayCue={handlePlayCue}
           onToggleCueDone={handleToggleCueDone}
-          onToggleSpottingCategory={handleToggleSpottingCategory}
           onSelectQuery={handleDispatchSoundly}
           onSpotCues={handleSpotCues}
           onOpenSettings={() => setSettingsOpen(true)}

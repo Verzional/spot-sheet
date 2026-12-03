@@ -1,3 +1,5 @@
+export type CueCategory = "sfx" | "foley" | "bg";
+
 export interface CueLayers {
   hit: string[];
   body: string[];
@@ -9,6 +11,7 @@ export interface Cue {
   start_sec: number;
   end_sec: number;
   title: string;
+  category?: CueCategory;
   layers: CueLayers;
   completed: boolean;
 }
@@ -58,13 +61,13 @@ export interface GeminiModelOption {
   display_name: string;
 }
 
-export interface SpottingCategories {
+export interface CueFilter {
   sfx: boolean;
   foley: boolean;
   bg: boolean;
 }
 
-export const DEFAULT_SPOTTING_CATEGORIES: SpottingCategories = {
+export const DEFAULT_CUE_FILTER: CueFilter = {
   sfx: true,
   foley: true,
   bg: true,
