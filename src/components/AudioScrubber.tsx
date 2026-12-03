@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Pause, Play, Repeat, Volume2 } from "lucide-react";
+import { Pause, Play, Repeat } from "lucide-react";
 import { formatTimecode, useCueAudio } from "@/hooks/useCueAudio";
 import type { Cue } from "@/types/cue";
 
@@ -36,6 +36,11 @@ export function AudioScrubber({
   const hasPlayableCue = Boolean(activeCue && aiMp3Path);
   const sliderMax = windowEnd > windowStart ? windowEnd : windowStart + 1;
   const clampedCurrent = Math.min(sliderMax, Math.max(windowStart, currentTime));
+  const duration = sliderMax - windowStart;
+  const progressPercent =
+    hasPlayableCue && duration > 0
+      ? Math.min(100, Math.max(0, ((clampedCurrent - windowStart) / duration) * 100))
+      : 0;
 
   return (
     <footer
@@ -49,10 +54,12 @@ export function AudioScrubber({
             disabled={!hasPlayableCue}
             onClick={togglePlay}
             aria-label={isPlaying ? "Pause snippet" : "Play snippet"}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-studio-border-strong bg-studio-elevated text-studio-text transition-colors hover:border-layer-body disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body"
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-studio-elevated disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body ${
+              isPlaying ? "text-layer-body" : "text-studio-text"
+            }`}
           >
             {isPlaying ? (
-              <Pause className="h-3.5 w-3.5 text-layer-body" />
+              <Pause className="h-3.5 w-3.5" />
             ) : (
               <Play className="h-3.5 w-3.5" />
             )}
@@ -68,41 +75,62 @@ export function AudioScrubber({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span className="font-mono text-[10px] text-studio-muted">
-            {formatTimecode(clampedCurrent)} / {formatTimecode(windowEnd)}
-          </span>
-          <button
-            type="button"
-            disabled={!hasPlayableCue}
-            onClick={toggleLoop}
-            aria-label={loop ? "Disable snippet loop" : "Enable snippet loop"}
-            aria-pressed={loop}
-            title={loop ? "Loop snippet enabled" : "Loop snippet disabled"}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body ${
-              loop
-                ? "border-layer-body/45 bg-layer-body/15 text-layer-body"
-                : "border-studio-border-strong bg-studio-canvas text-studio-muted hover:text-studio-text"
-            }`}
-          >
-            <Repeat className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={!hasPlayableCue}
+          onClick={toggleLoop}
+          aria-label={loop ? "Disable snippet loop" : "Enable snippet loop"}
+          aria-pressed={loop}
+          title={loop ? "Loop snippet enabled" : "Loop snippet disabled"}
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-studio-elevated disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body ${
+            loop
+              ? "text-layer-body"
+              : "text-studio-subtle hover:text-studio-text"
+          }`}
+        >
+          <Repeat className="h-3.5 w-3.5" />
+        </button>
       </div>
 
       <div className="flex items-center gap-2">
-        <Volume2 className="h-3 w-3 shrink-0 text-studio-subtle" />
-        <input
-          type="range"
-          aria-label="Cue snippet timeline"
-          disabled={!hasPlayableCue}
-          min={windowStart}
-          max={sliderMax}
-          step={0.05}
-          value={clampedCurrent}
-          onChange={(event) => seekTo(Number(event.currentTarget.value))}
-          className="h-1.5 w-full cursor-pointer accent-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
-        />
+        <span className="shrink-0 font-mono text-[10px] tabular-nums text-studio-muted">
+          {formatTimecode(clampedCurrent)}
+        </span>
+
+        <div
+          className={`group relative flex h-4 min-w-0 flex-1 items-center rounded-full focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-layer-body ${
+            hasPlayableCue ? "" : "opacity-40"
+          }`}
+        >
+          <div className="h-1 w-full overflow-hidden rounded-full bg-studio-border-strong">
+            <div
+              className="h-full rounded-full bg-layer-body"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          {hasPlayableCue && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-layer-body shadow-sm ring-2 ring-studio-surface transition-transform group-hover:scale-125"
+              style={{ left: `${progressPercent}%` }}
+            />
+          )}
+          <input
+            type="range"
+            aria-label="Cue snippet timeline"
+            disabled={!hasPlayableCue}
+            min={windowStart}
+            max={sliderMax}
+            step={0.05}
+            value={clampedCurrent}
+            onChange={(event) => seekTo(Number(event.currentTarget.value))}
+            className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          />
+        </div>
+
+        <span className="shrink-0 font-mono text-[10px] tabular-nums text-studio-subtle">
+          {formatTimecode(windowEnd)}
+        </span>
       </div>
     </footer>
   );
