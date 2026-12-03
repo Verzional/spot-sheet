@@ -30,7 +30,7 @@ Architectural invariants and module boundaries for SpotDeck's React/TypeScript U
 ## 3. Media Pipeline, Persistence & Security
 
 - **Binary Resolution (`transcode.rs`):** Attempt bundled Tauri sidecar (`app.shell().sidecar(...)`) first and fall back to system `PATH` (`yt-dlp`, `ffprobe`, `ffmpeg`) during local development.
-- **Pro Tools Media Normalization:** Always probe rational frame rate (`r_frame_rate`) with `ffprobe` and transcode `video_PT.mov` with `-vsync cfr` (`dnxhr_lb`) and `ref_48k.wav` at `48000` Hz `pcm_s24le`. Pass file paths cleanly as argument arrays (`Command::args`), never through shell string interpolation.
+- **Pro Tools Media Normalization:** Always probe rational frame rate (`r_frame_rate`) with `ffprobe` and transcode `video_PT.mov` with `-fps_mode cfr` (`dnxhr_lb`) and `ref_48k.wav` at `48000` Hz `pcm_s24le`. Pass file paths cleanly as argument arrays (`Command::args`), never through shell string interpolation.
 - **SQLite (`db.rs`):** Enable `PRAGMA journal_mode = WAL;`, use parameterized queries exclusively (`params![]`), and ensure schema initialization is idempotent (`CREATE TABLE IF NOT EXISTS`). Never log or expose stored `gemini_api_key` values to frontend logs or error messages.
 - **Capabilities (`src-tauri/capabilities/default.json`):** Grant least-privilege plugin permissions only; never broaden shell/fs scopes beyond what SpotDeck actively uses.
 - **External Links:** Any `target="_blank"` link or `window.open(..., "_blank")` in React must include `rel="noopener,noreferrer"`.

@@ -30,9 +30,9 @@ cd spot-deck && pnpm install && pnpm tauri dev
 
 | Module               | Input / Trigger                          | Behavior                                                                                                   |
 | :------------------- | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| **Vibe Search**      | Freeform EN / ID / onomatopoeia text     | Gemini 2.5 Flash translates into 3 UCS layers (`TRANSIENT / HIT`, `BODY / TEXTURE`, `LOW-END / IMPACT`)   |
+| **Vibe Search**      | Freeform EN / ID / onomatopoeia text     | Gemini 3.5 Flash Lite translates into 3 UCS layers (`TRANSIENT / HIT`, `BODY / TEXTURE`, `LOW-END / IMPACT`) |
 | **Soundly Bridge**   | Click any UCS query pill                 | Copies query to clipboard; focuses `Soundly.exe` on Windows and sends `Ctrl+F → Ctrl+A → Ctrl+V → Enter`  |
 | **Media Prep**       | YouTube URL or dropped `.mp4`/`.mov`     | Probes `r_frame_rate` and normalizes `DNxHR LB` CFR `.mov`, `48 kHz / 24-bit` `.wav`, and `16 kHz` `.mp3`  |
 | **Pro Tools Drag**   | Drag `MOV` + `WAV` export strip          | Native OS/OLE file drag (`CF_HDROP`) drops both tracks directly onto the Avid Pro Tools timeline           |
-| **Cue Sheet**        | Auto-spotted via Gemini 2.5 Flash        | Generates 8–18 chronological cue rows with `HIT` / `BODY` / `MOVE` pills and persisted completion toggles  |
+| **Cue Sheet**        | Auto-spotted via Gemini 3.5 Flash Lite   | Generates 8–18 chronological cue rows with `HIT` / `BODY` / `MOVE` pills and persisted completion toggles  |
 | **Snippet Scrubber** | Inline cue play or bottom scrubber bar   | Loops `[max(0, start_sec - 0.3), end_sec + 0.5]` of `ai_input.mp3` with timeline scrubbing                 |

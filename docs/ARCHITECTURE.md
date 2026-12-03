@@ -27,7 +27,7 @@ SpotDeck is a hybrid desktop utility split between a **WebView UI layer** (React
 └─────────┼───────────────────┼───────────────────┼───────────────┼───────┘
           │                   │                   │               │
           ▼                   ▼                   ▼               ▼
-   [Soundly.exe]       [Local Media FS]    [Gemini 2.5 API]  [spotdeck.db]
+   [Soundly.exe]       [Local Media FS]    [Gemini 3.5 API]  [spotdeck.db]
    (Focus + Paste)     (.mov/.wav/.mp3)    (JSON Structured) (Settings/Cache)
 ```
 
@@ -94,7 +94,7 @@ spot-deck/
             ├── mod.rs
             ├── win32_soundly.rs     # Win32 PID/HWND lookup, AttachThreadInput, SendInput automation
             ├── transcode.rs         # yt-dlp + ffprobe + ffmpeg pipeline (sidecar w/ PATH fallback)
-            ├── gemini.rs            # Gemini 2.5 Flash REST client + UCS prompt engineering
+            ├── gemini.rs            # Gemini 3.5 Flash Lite REST client + UCS prompt engineering
             └── db.rs                # SQLite connection manager & schema migrations (rusqlite)
 ```
 
@@ -108,7 +108,7 @@ spot-deck/
 | :--- | :--- | :--- | :--- |
 | `check_soundly_status` | *none* | `bool` | Scans OS process table for `Soundly.exe` (always `false` on non-Windows). |
 | `send_to_soundly` | `query: String` | `SoundlyDispatchResult` | Writes `query` to clipboard; on Windows focuses `Soundly.exe` and sends `Ctrl+F -> Ctrl+A -> Ctrl+V -> Enter`. |
-| `translate_vibe` | `prompt: String` | `VibeLayers` | Calls Gemini 2.5 Flash text endpoint; returns 3 layers (`transient`, `body`, `low_end`) of 2–3 word UCS tags. |
+| `translate_vibe` | `prompt: String` | `VibeLayers` | Calls Gemini 3.5 Flash Lite text endpoint; returns 3 layers (`transient`, `body`, `low_end`) of 2–3 word UCS tags. |
 | `prep_youtube_clip` | `url: String` | `ProjectData` | Checks SQLite cache first; otherwise downloads via `yt-dlp`, transcodes via `ffmpeg`, spots via Gemini audio, saves to SQLite. |
 | `prep_local_file` | `file_path: String` | `ProjectData` | Probes & transcodes local `.mp4`/`.mov`, spots audio via Gemini, saves project to SQLite. |
 | `get_latest_project` | *none* | `Option<ProjectData>` | Loads most recent cached project on startup so session state persists across restarts. |
@@ -142,7 +142,7 @@ Raw YouTube streams use Variable Frame Rate (VFR) video and compressed Opus/AAC 
 3. **Parallel Normalization (`ffmpeg`):**
    - **Pro Tools Video (`video_PT.mov`):**
      ```text
-     ffmpeg -y -i source.mp4 -c:v dnxhd -profile:v dnxhr_lb -pix_fmt yuv422p -r <probed_fps> -vsync cfr -an video_PT.mov
+     ffmpeg -y -i source.mp4 -c:v dnxhd -profile:v dnxhr_lb -pix_fmt yuv422p -r <probed_fps> -fps_mode cfr -an video_PT.mov
      ```
    - **Pro Tools Reference Audio (`ref_48k.wav`):**
      ```text
@@ -154,8 +154,8 @@ Raw YouTube streams use Variable Frame Rate (VFR) video and compressed Opus/AAC 
      ```
 4. **Binary Resolution Strategy:** `transcode.rs` attempts `app.shell().sidecar("<name>")` first (used in packaged Windows builds) and falls back to `tokio::process::Command::new("<name>")` via system `PATH` if the sidecar is absent (used during macOS development).
 
-### 5.2 Gemini 2.5 Flash AI Engine (`services/gemini.rs`)
-- **Endpoint:** `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=<api_key>`
+### 5.2 Gemini 3.5 Flash Lite AI Engine (`services/gemini.rs`)
+- **Endpoint:** `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent` (with `x-goog-api-key` header)
 - **Structured Output:** Sets `generationConfig.responseMimeType = "application/json"` with explicit `responseSchema` definitions so deserialization into `models.rs` is deterministic.
 - **Audio Spotting Mode:** Reads `ai_input.mp3` (~480 KB for 60s), encodes as `inlineData` (`mimeType: "audio/mp3"`), and instructs the model to act as a supervising sound editor—segmenting the clip into **8–18 actionable cues** rather than noisy micro-events.
 - **Vibe Translation Mode:** Accepts freeform English, Indonesian, or onomatopoeia and decomposes the mental sound into 3 acoustic layers (`transient`, `body`, `low_end`), strictly constraining every pill string to **2–3 lowercase English words** (`Object + Action/Material` UCS syntax).
