@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+### Added
+- **ai**: add Gemini model persistence, IPC commands, and curated model filtering
+- **ui**: add Gemini model selector and harmonize studio-dark chrome
+
+### Changed
+- **ui**: redesign audio scrubber as studio timeline bar
+
+### Fixed
+- **media**: use `-fps_mode cfr`, block self-drops, and guard silent clips
+- **ai**: migrate Gemini endpoint and labels to `gemini-3.5-flash-lite`
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
