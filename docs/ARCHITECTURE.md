@@ -1,8 +1,8 @@
-# System Architecture: SpotDeck (`com.verzional.spot-deck`)
+# System Architecture: SpotSheet (`com.verzional.spot-sheet`)
 
 ## 1. System Context & High-Level Topology
 
-SpotDeck is a hybrid desktop utility split between a **WebView UI layer** (React 19 + TypeScript + Tailwind CSS v4) and a **native Rust core** (Tauri v2), communicating exclusively over Tauri's asynchronous IPC bridge.
+SpotSheet is a hybrid desktop utility split between a **WebView UI layer** (React 19 + TypeScript + Tailwind CSS v4) and a **native Rust core** (Tauri v2), communicating exclusively over Tauri's asynchronous IPC bridge.
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -13,7 +13,7 @@ SpotDeck is a hybrid desktop utility split between a **WebView UI layer** (React
 └───────────────────────────────┬─────────────────────────────────────────┘
                                 │  Typed JSON (invoke / emit events)
 ┌───────────────────────────────▼─────────────────────────────────────────┐
-│  Rust Core (spot_deck_lib · Tauri v2)                                   │
+│  Rust Core (spot_sheet_lib · Tauri v2)                                   │
 │                                                                         │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │ commands/  (Thin IPC Handlers · Input Validation · AppState)      │  │
@@ -27,7 +27,7 @@ SpotDeck is a hybrid desktop utility split between a **WebView UI layer** (React
 └─────────┼───────────────────┼───────────────────┼───────────────┼───────┘
           │                   │                   │               │
           ▼                   ▼                   ▼               ▼
-   [Soundly.exe]       [Local Media FS]    [Gemini 3.5 API]  [spotdeck.db]
+   [Soundly.exe]       [Local Media FS]    [Gemini 3.5 API]  [spotsheet.db]
    (Focus + Paste)     (.mov/.wav/.mp3)    (JSON Structured) (Settings/Cache)
 ```
 
@@ -51,7 +51,7 @@ SpotDeck is a hybrid desktop utility split between a **WebView UI layer** (React
 ## 3. Repository & Module Map
 
 ```text
-spot-deck/
+spot-sheet/
 ├── PRD.md
 ├── Architecture.md
 ├── .github/workflows/
@@ -82,7 +82,7 @@ spot-deck/
     │   └── default.json             # Explicit Tauri v2 plugin & window permissions
     ├── binaries/                    # Gitignored sidecars (populated by Windows CI)
     └── src/
-        ├── main.rs                  # Calls spot_deck_lib::run()
+        ├── main.rs                  # Calls spot_sheet_lib::run()
         ├── lib.rs                   # AppState init, plugin registration, Alt+Space shortcut, command handler
         ├── models.rs                # Canonical Serde structs
         ├── commands/
@@ -182,10 +182,10 @@ Because Windows restricts background processes from stealing foreground focus (`
 
 ## 6. Persistence & Filesystem Layout
 
-### Local Directory Structure (`%LOCALAPPDATA%/com.verzional.spot-deck/`)
+### Local Directory Structure (`%LOCALAPPDATA%/com.verzional.spot-sheet/`)
 ```text
-com.verzional.spot-deck/
-├── spotdeck.db                      # SQLite database (WAL mode enabled)
+com.verzional.spot-sheet/
+├── spotsheet.db                      # SQLite database (WAL mode enabled)
 └── projects/
     └── <sha256_prefix_12>/
         ├── source.mp4               # Original download (deleted after transcode or kept for re-probe)
@@ -228,4 +228,4 @@ CREATE TABLE IF NOT EXISTS projects (
     ```bash
     pnpm tauri build --config src-tauri/tauri.release-windows.conf.json
     ```
-  - `tauri.release-windows.conf.json` merges `"bundle": { "externalBin": ["binaries/ffmpeg", "binaries/ffprobe", "binaries/yt-dlp"] }` onto the base config, producing a self-contained NSIS installer (`SpotDeck_*_x64-setup.exe`).
+  - `tauri.release-windows.conf.json` merges `"bundle": { "externalBin": ["binaries/ffmpeg", "binaries/ffprobe", "binaries/yt-dlp"] }` onto the base config, producing a self-contained NSIS installer (`SpotSheet_*_x64-setup.exe`).

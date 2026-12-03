@@ -1,9 +1,9 @@
 ---
 name: code-review
-description: Adversarial diff and PR review checklist for SpotDeck (Tauri v2, React 19/TypeScript, Rust 2024, Win32 automation, SQLite).
+description: Adversarial diff and PR review checklist for SpotSheet (Tauri v2, React 19/TypeScript, Rust 2024, Win32 automation, SQLite).
 ---
 
-# SpotDeck Code Review Checklist
+# SpotSheet Code Review Checklist
 
 Perform a strict adversarial review of the current diff against these five categories before finalizing changes.
 

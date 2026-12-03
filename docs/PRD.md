@@ -1,7 +1,7 @@
-# Product Requirements Document: SpotDeck
+# Product Requirements Document: SpotSheet
 
 ## 1. Overview & Problem Statement
-**SpotDeck** (`com.verzional.spot-deck`) is a lightweight, always-on-top Windows desktop companion utility built with **Tauri v2 (Rust + React/TypeScript + Tailwind CSS v4)** to accelerate sound redesign workflows alongside **Avid Pro Tools** and **Soundly Cloud**.
+**SpotSheet** (`com.verzional.spot-sheet`) is a lightweight, always-on-top Windows desktop companion utility built with **Tauri v2 (Rust + React/TypeScript + Tailwind CSS v4)** to accelerate sound redesign workflows alongside **Avid Pro Tools** and **Soundly Cloud**.
 
 ### Core Bottlenecks Solved
 1. **Keyword Friction in Soundly Cloud:** Soundly searches rely on concise English/Universal Category System (UCS) descriptors (`Object + Action/Material`). Translating mental sound concepts or Indonesian descriptions into Soundly-accurate keywords slows down asset hunting.
@@ -23,7 +23,7 @@
 
 ### Flow A: YouTube / Video Intake & Media Prep
 1. User pastes a YouTube URL (or selects/drops a local `.mp4`/`.mov` file) into the intake card.
-2. Background worker downloads the clip (if URL), probes source frame rate via `ffprobe`, and runs `ffmpeg` outputs into `%LOCALAPPDATA%/SpotDeck/projects/<project_id>/` (or OS app local data dir):
+2. Background worker downloads the clip (if URL), probes source frame rate via `ffprobe`, and runs `ffmpeg` outputs into `%LOCALAPPDATA%/SpotSheet/projects/<project_id>/` (or OS app local data dir):
    - **Pro Tools Video:** Constant Frame Rate (CFR) `DNxHR LB` `.mov` (`video_PT.mov`).
    - **Pro Tools Reference Audio:** Uncompressed `48 kHz / 24-bit` PCM `.wav` (`ref_48k.wav`).
    - **AI Spotting & Preview Audio:** Lightweight mono `16 kHz / 64 kbps` `.mp3` (`ai_input.mp3`).
@@ -35,7 +35,7 @@
 2. Inline play button / bottom scrubber plays `[max(0, start_sec - 0.3), end_sec + 0.5]` of `ai_input.mp3` with a loop toggle.
 3. Expanded cue card reveals 4–6 clickable Soundly query pills grouped by acoustic layer (`HIT`, `BODY`, `MOVE`).
 4. Clicking any pill triggers the **Soundly Automation Bridge**: copies query to clipboard, focuses `Soundly.exe`, sends `Ctrl + F` → `Ctrl + A` → `Ctrl + V` → `Enter`.
-5. User auditions in Soundly (`Space`), spots to Pro Tools (`S`), and checks off the cue in SpotDeck (persisted in SQLite).
+5. User auditions in Soundly (`Space`), spots to Pro Tools (`S`), and checks off the cue in SpotSheet (persisted in SQLite).
 
 ### Flow C: Freeform "Vibe" Search (Skip-Prep / Ad-Hoc Mode)
 1. At any time (even with no video loaded), user types rough English, Indonesian, or onomatopoeia into the pinned top search bar (e.g., `"suara pintu besi berat digeser terus jedug"`).
@@ -48,7 +48,7 @@
 
 ### 4.1 Repository Structure
 ```text
-spot-deck/
+spot-sheet/
 ├── PRD.md
 ├── .github/workflows/
 │   └── build-windows.yml          # CI workflow building Windows NSIS installer + bundling sidecars

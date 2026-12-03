@@ -1,6 +1,6 @@
 # Living Post-Mortem & Empirical Patterns Ledger
 
-> **Purpose**: Captures empirical framework quirks, platform traps, and post-mortems specific to **SpotDeck**.
+> **Purpose**: Captures empirical framework quirks, platform traps, and post-mortems specific to **SpotSheet**.
 > **Loading Invariant**: Consult this ledger before modifying unfamiliar, stateful, or platform-sensitive subsystems. Append a new `LP-XXX` entry whenever an unexpected bug or framework trap is resolved.
 
 ---

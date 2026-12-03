@@ -1,6 +1,6 @@
 # General Engineering Rules
 
-Baseline code quality, type safety, concurrency, and modularity invariants for SpotDeck (TypeScript + Rust).
+Baseline code quality, type safety, concurrency, and modularity invariants for SpotSheet (TypeScript + Rust).
 
 ---
 

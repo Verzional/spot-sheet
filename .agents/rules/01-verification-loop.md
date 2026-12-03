@@ -32,7 +32,7 @@ Match verification effort to change risk. Self-verify before declaring behaviora
    ```bash
    pnpm audit:ui
    ```
-   Captures headless Chromium screenshots at SpotDeck's `380×840` default and `360×520` minimum bounds and verifies zero console/page errors or horizontal overflow.
+   Captures headless Chromium screenshots at SpotSheet's `380×840` default and `360×520` minimum bounds and verifies zero console/page errors or horizontal overflow.
 3. **Resource Cleanup:**
    - Ensure `scripts/audit-ui.mjs` terminates any Vite dev server child process it spawns via `try/finally` and signal traps so no stray port `1420` process lingers.
    - Ensure Rust tests using SQLite or temp files use `std::env::temp_dir()` / in-memory `:memory:` databases and clean up artifacts.

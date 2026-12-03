@@ -1,12 +1,12 @@
-# AGENTS.md — SpotDeck Agentic Workflow Guide
+# AGENTS.md — SpotSheet Agentic Workflow Guide
 
-Welcome to **SpotDeck** (`com.verzional.spot-deck`). This file specifies repository architecture, verification protocols, and pointers to domain rules and specialized skills.
+Welcome to **SpotSheet** (`com.verzional.spot-sheet`). This file specifies repository architecture, verification protocols, and pointers to domain rules and specialized skills.
 
 ---
 
 ## 1. Project Overview & Tech Stack
 
-**SpotDeck** is an always-on-top Tauri v2 desktop companion utility for sound designers working alongside Avid Pro Tools and Soundly Cloud—accelerating YouTube/local clip CFR normalization, Gemini 3.5 Flash Lite audio spotting, EN/ID-to-UCS vibe translation, and Win32 Soundly search automation.
+**SpotSheet** is an always-on-top Tauri v2 desktop companion utility for sound designers working alongside Avid Pro Tools and Soundly Cloud—accelerating YouTube/local clip CFR normalization, Gemini 3.5 Flash Lite audio spotting, EN/ID-to-UCS vibe translation, and Win32 Soundly search automation.
 
 - **Frontend Stack:** React 19, TypeScript (strict), Tailwind CSS v4 (`@tailwindcss/vite`), Vite 8, `lucide-react`
 - **Backend Core:** Rust (2024 edition), Tauri v2 (`tauri`, `tokio`, `reqwest`, `rusqlite`, `serde`), `windows` crate (Windows-only)
@@ -17,7 +17,7 @@ Welcome to **SpotDeck** (`com.verzional.spot-deck`). This file specifies reposit
 ## 2. Directory Architecture
 
 ```text
-spot-deck/
+spot-sheet/
 ├── .agents/
 │   ├── rules/
 │   │   ├── 00-general-engineering.md

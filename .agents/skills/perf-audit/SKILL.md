@@ -1,11 +1,11 @@
 ---
 name: perf-audit
-description: Performance, resource lifecycle, bundle overhead, and verification-speed audit for SpotDeck (Vite/React + Tauri v2/Rust).
+description: Performance, resource lifecycle, bundle overhead, and verification-speed audit for SpotSheet (Vite/React + Tauri v2/Rust).
 ---
 
-# SpotDeck Performance & Resource Audit
+# SpotSheet Performance & Resource Audit
 
-Audit SpotDeck across compile/bundle speed, runtime latency, media/IPC overhead, and verification execution speed.
+Audit SpotSheet across compile/bundle speed, runtime latency, media/IPC overhead, and verification execution speed.
 
 ---
 

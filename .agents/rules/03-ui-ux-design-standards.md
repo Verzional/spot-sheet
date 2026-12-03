@@ -1,6 +1,6 @@
 # UI/UX & Studio-Dark Design Standards
 
-Visual, ergonomic, and interaction standards for SpotDeck's compact floating utility window (`380×840`, frameless, always-on-top).
+Visual, ergonomic, and interaction standards for SpotSheet's compact floating utility window (`380×840`, frameless, always-on-top).
 
 ---
 

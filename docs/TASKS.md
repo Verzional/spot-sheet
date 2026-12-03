@@ -1,6 +1,6 @@
-# SpotDeck Tasks & Build Board
+# SpotSheet Tasks & Build Board
 
-> **Purpose:** Living Kanban board and granular execution checklist for **SpotDeck** (`com.verzional.spot-deck`), taking the app from scaffold to Windows release.
+> **Purpose:** Living Kanban board and granular execution checklist for **SpotSheet** (`com.verzional.spot-sheet`), taking the app from scaffold to Windows release.
 > **Rule of Thumb:** Pull one atomic ticket at a time (`[ ]` -> `[~]` -> `[x]`), verify against `.agents/rules/01-verification-loop.md`, and keep `src/types/` and `src-tauri/src/models.rs` in lockstep.
 
 ---
@@ -78,7 +78,7 @@ Goal: Deliver the always-on-top studio-dark window shell, `Alt + Space` toggle, 
   - Define `@theme` / CSS custom properties for background canvas (`#121316`), elevated card surfaces, subtle borders, scrollbar styling, and layer pill tokens (`transient`/`hit`, `body`/`texture`, `low_end`/`move`).
 
 - [x] **P2-02 — System Tray & Window Toggle Logic (`src-tauri/src/lib.rs`)**
-  - Configure Tauri tray icon (`Show / Hide SpotDeck`, `Quit`) and click-to-toggle behavior.
+  - Configure Tauri tray icon (`Show / Hide SpotSheet`, `Quit`) and click-to-toggle behavior.
   - Register `Alt + Space` global shortcut using `tauri-plugin-global-shortcut` to toggle visibility; when transitioning hidden -> visible, call `show()` + `set_focus()` and emit `focus-vibe-search`.
 
 - [x] **P2-03 — Custom Frameless Header (`src/components/HeaderBar.tsx`)**
@@ -217,7 +217,7 @@ Goal: Lock down edge cases, verify cross-platform release packaging on Windows, 
   - Run `.agents/skills/code-review/SKILL.md` and `.agents/skills/perf-audit/SKILL.md` across the entire codebase, plus `pnpm build && cargo build --manifest-path src-tauri/Cargo.toml` and `pnpm audit:ui`.
 
 - [ ] **P6-05 — Windows + Pro Tools + Soundly Acceptance Smoke Test**
-  - Verify NSIS installer (`SpotDeck_*_x64-setup.exe`) on Windows 10/11:
+  - Verify NSIS installer (`SpotSheet_*_x64-setup.exe`) on Windows 10/11:
     - `Alt + Space` toggles window and focuses Vibe Search.
     - Clicking a pill pastes into running `Soundly.exe` (`Ctrl+F -> Ctrl+A -> Ctrl+V -> Enter`).
     - Dragging `video_PT.mov` + `ref_48k.wav` onto Avid Pro Tools timeline drops both tracks in frame-accurate sync.
