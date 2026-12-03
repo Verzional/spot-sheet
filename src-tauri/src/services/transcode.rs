@@ -358,6 +358,14 @@ fn summarize_stderr(stderr: &str) -> String {
         .to_string()
 }
 
+pub fn is_inside_projects_dir(candidate: &Path, app_data_dir: &Path) -> bool {
+    let projects_root = app_data_dir.join("projects");
+    match (fs::canonicalize(candidate), fs::canonicalize(&projects_root)) {
+        (Ok(cand), Ok(root)) => cand.starts_with(&root),
+        _ => candidate.starts_with(&projects_root),
+    }
+}
+
 async fn probe_frame_rate(app: &AppHandle, input_path: &Path) -> Result<String, String> {
     let input_str = input_path.to_string_lossy().to_string();
     let args = vec![
@@ -383,6 +391,34 @@ async fn probe_frame_rate(app: &AppHandle, input_path: &Path) -> Result<String, 
     parse_r_frame_rate(&output.stdout)
 }
 
+async fn probe_has_audio_stream(app: &AppHandle, input_path: &Path) -> Result<bool, String> {
+    let input_str = input_path.to_string_lossy().to_string();
+    let args = vec![
+        "-v".to_string(),
+        "error".to_string(),
+        "-select_streams".to_string(),
+        "a:0".to_string(),
+        "-show_entries".to_string(),
+        "stream=codec_type".to_string(),
+        "-of".to_string(),
+        "default=noprint_wrappers=1:nokey=1".to_string(),
+        input_str,
+    ];
+
+    let output = run_tool(app, "ffprobe", &args).await?;
+    if !output.success {
+        return Err(format!(
+            "ffprobe failed to inspect audio stream: {}",
+            summarize_stderr(&output.stderr)
+        ));
+    }
+
+    Ok(output
+        .stdout
+        .lines()
+        .any(|line| line.trim().eq_ignore_ascii_case("audio")))
+}
+
 async fn run_ffmpeg_checked(app: &AppHandle, label: &str, args: Vec<String>) -> Result<(), String> {
     let output = run_tool(app, "ffmpeg", &args).await?;
     if !output.success {
@@ -401,6 +437,12 @@ async fn transcode_media_bundle(
 ) -> Result<(PathBuf, PathBuf, PathBuf), String> {
     emit_progress(app, PrepStage::Probing, "Probing source frame rate...", Some(35));
     let probed_fps = probe_frame_rate(app, input_path).await?;
+    if !probe_has_audio_stream(app, input_path).await? {
+        return Err(
+            "This video has no audio track to extract or spot. Select a clip containing audio."
+                .to_string(),
+        );
+    }
 
     emit_progress(
         app,
@@ -426,7 +468,7 @@ async fn transcode_media_bundle(
         "yuv422p".to_string(),
         "-r".to_string(),
         probed_fps,
-        "-vsync".to_string(),
+        "-fps_mode".to_string(),
         "cfr".to_string(),
         "-an".to_string(),
         video_pt.to_string_lossy().to_string(),
@@ -665,5 +707,25 @@ mod tests {
         );
         assert!(classify_yt_dlp_error("HTTP Error 429: Too Many Requests").contains("rate-limited"));
         assert!(classify_yt_dlp_error("ERROR: network reset").contains("network reset"));
+    }
+
+    #[test]
+    fn is_inside_projects_dir_detects_generated_artifacts() {
+        let base = std::env::temp_dir().join("spotdeck_test_app_data");
+        let projects = base.join("projects");
+        let artifact_dir = projects.join("abc123def456");
+        fs::create_dir_all(&artifact_dir).expect("create test projects dir");
+
+        let generated_mov = artifact_dir.join("video_PT.mov");
+        fs::write(&generated_mov, b"mov").expect("write dummy mov");
+        assert!(is_inside_projects_dir(&generated_mov, &base));
+
+        let external_mov = std::env::temp_dir().join("spotdeck_external_clip.mov");
+        fs::write(&external_mov, b"ext").expect("write external mov");
+        assert!(!is_inside_projects_dir(&external_mov, &base));
+
+        let _ = fs::remove_file(&generated_mov);
+        let _ = fs::remove_file(&external_mov);
+        let _ = fs::remove_dir_all(&base);
     }
 }

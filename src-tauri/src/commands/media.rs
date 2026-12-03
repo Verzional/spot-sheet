@@ -34,7 +34,7 @@ async fn spot_and_persist_project(
         transcode::emit_progress(
             app,
             PrepStage::Spotting,
-            "Spotting cues with Gemini 2.5 Flash...",
+            "Spotting cues with Gemini 3.5 Flash Lite...",
             Some(80),
         );
         match gemini::spot_reference_audio(&api_key, Path::new(&project.ai_mp3_path)).await {
@@ -107,6 +107,9 @@ pub async fn prep_local_file(
     file_path: String,
 ) -> Result<ProjectData, String> {
     let path = transcode::validate_local_media_path(&file_path)?;
+    if transcode::is_inside_projects_dir(&path, &state.app_data_dir) {
+        return Err("Cannot import SpotDeck's own exported project files.".to_string());
+    }
     let path_for_hash = path.clone();
     let (source_key, title) =
         tokio::task::spawn_blocking(move || transcode::compute_local_source_key(&path_for_hash))

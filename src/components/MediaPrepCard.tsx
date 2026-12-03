@@ -48,10 +48,27 @@ export function MediaPrepCard({
   const [progress, setProgress] = useState<PrepProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const internalDragRef = useRef(false);
+  const dragResetTimerRef = useRef<number | null>(null);
+  const activeProjectPathsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
+
+  useEffect(() => {
+    activeProjectPathsRef.current = project
+      ? new Set([project.video_pt_path, project.ref_wav_path, project.ai_mp3_path])
+      : new Set();
+  }, [project]);
+
+  useEffect(() => {
+    return () => {
+      if (dragResetTimerRef.current !== null) {
+        window.clearTimeout(dragResetTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -130,12 +147,20 @@ export function MediaPrepCard({
 
     void onFileDrop({
       onHoverChange: (hovering) => {
-        if (mounted) {
-          setDragHover(hovering);
+        if (!mounted) {
+          return;
         }
+        setDragHover(internalDragRef.current ? false : hovering);
       },
       onDrop: (paths) => {
         if (!mounted || busyRef.current) {
+          return;
+        }
+        if (
+          internalDragRef.current ||
+          (paths.length > 0 &&
+            paths.every((candidate) => activeProjectPathsRef.current.has(candidate)))
+        ) {
           return;
         }
         const mediaFile = paths.find((candidate) => SUPPORTED_VIDEO_RE.test(candidate));
@@ -201,11 +226,23 @@ export function MediaPrepCard({
       return;
     }
     event.preventDefault();
-    void startNativeFileDrag([project.video_pt_path, project.ref_wav_path]).catch(
-      () => {
+    if (dragResetTimerRef.current !== null) {
+      window.clearTimeout(dragResetTimerRef.current);
+      dragResetTimerRef.current = null;
+    }
+    internalDragRef.current = true;
+    setDragHover(false);
+
+    void startNativeFileDrag([project.video_pt_path, project.ref_wav_path])
+      .catch(() => {
         onNotify("Unable to start native file drag.", "error");
-      },
-    );
+      })
+      .finally(() => {
+        dragResetTimerRef.current = window.setTimeout(() => {
+          internalDragRef.current = false;
+          dragResetTimerRef.current = null;
+        }, 150);
+      });
   };
 
   const progressPercent = progress?.percent ?? (busy ? 35 : 0);
