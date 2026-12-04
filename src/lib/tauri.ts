@@ -8,7 +8,9 @@ import {
   type GeminiModelOption,
   type PrepProgress,
   type ProjectData,
+  type ProjectHistoryItem,
   type SoundlyDispatchResult,
+  type VibeHistoryEntry,
   type VibeLayers,
   type VibeMode,
 } from "@/types/cue";
@@ -62,6 +64,48 @@ export async function getLatestProject(): Promise<ProjectData | null> {
     return null;
   }
   return invoke<ProjectData | null>("get_latest_project");
+}
+
+export async function listProjects(): Promise<ProjectHistoryItem[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<ProjectHistoryItem[]>("list_projects");
+}
+
+export async function openProject(projectId: string): Promise<ProjectData> {
+  if (!isTauriRuntime()) {
+    throw new Error("Project history requires the SpotSheet desktop runtime.");
+  }
+  return invoke<ProjectData>("open_project", { projectId });
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("Deleting projects requires the SpotSheet desktop runtime.");
+  }
+  return invoke<void>("delete_project", { projectId });
+}
+
+export async function listVibeHistory(): Promise<VibeHistoryEntry[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<VibeHistoryEntry[]>("list_vibe_history");
+}
+
+export async function deleteVibeHistoryEntry(entryId: number): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("Vibe history requires the SpotSheet desktop runtime.");
+  }
+  return invoke<void>("delete_vibe_history_entry", { entryId });
+}
+
+export async function clearVibeHistory(): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("Vibe history requires the SpotSheet desktop runtime.");
+  }
+  return invoke<void>("clear_vibe_history");
 }
 
 export async function toggleCueDone(

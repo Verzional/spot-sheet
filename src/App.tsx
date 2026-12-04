@@ -2,6 +2,7 @@ import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
 import { AudioScrubber } from "@/components/AudioScrubber";
 import { CueList } from "@/components/CueList";
 import { HeaderBar } from "@/components/HeaderBar";
+import { HistoryModal } from "@/components/HistoryModal";
 import { MediaPrepCard } from "@/components/MediaPrepCard";
 import { SettingsModal } from "@/components/SettingsModal";
 import { Toast, type ToastMessage, type ToastVariant } from "@/components/Toast";
@@ -22,6 +23,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   type Cue,
   type ProjectData,
+  type VibeHistoryEntry,
 } from "@/types/cue";
 import "./App.css";
 
@@ -34,6 +36,11 @@ function App(): JSX.Element {
   const [playTrigger, setPlayTrigger] = useState(0);
   const [isCuePlaying, setIsCuePlaying] = useState(false);
   const [spotting, setSpotting] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [restoredVibe, setRestoredVibe] = useState<{
+    entry: VibeHistoryEntry;
+    nonce: number;
+  } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -50,6 +57,25 @@ function App(): JSX.Element {
     setActiveCueId(nextProject.cues[0]?.id ?? null);
     setIsCuePlaying(false);
   }, []);
+
+  const handleProjectDeleted = useCallback((deletedId: string): void => {
+    setProject((prev) => {
+      if (!prev || prev.id !== deletedId) {
+        return prev;
+      }
+      setActiveCueId(null);
+      setIsCuePlaying(false);
+      return null;
+    });
+  }, []);
+
+  const handleRestoreVibe = useCallback(
+    (entry: VibeHistoryEntry): void => {
+      setRestoredVibe({ entry, nonce: Date.now() });
+      showToast(`Restored '${entry.prompt}'`, "info");
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     let active = true;
@@ -230,6 +256,7 @@ function App(): JSX.Element {
         onTogglePin={() => {
           void handleTogglePin();
         }}
+        onOpenHistory={() => setHistoryOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onHide={() => {
           void handleHideWindow();
@@ -238,16 +265,15 @@ function App(): JSX.Element {
 
       <main className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-3 pt-2.5">
         <VibeSearchBar
-          hasApiKey={Boolean(apiKey)}
+          restoredVibe={restoredVibe}
           onSelectQuery={handleDispatchSoundly}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onNotify={showToast}
         />
 
         <MediaPrepCard
           project={project}
           onProjectReady={applyProject}
           onNotify={showToast}
-          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         <CueList
@@ -273,6 +299,16 @@ function App(): JSX.Element {
         onPlayingChange={setIsCuePlaying}
       />
 
+      <HistoryModal
+        isOpen={historyOpen}
+        activeProjectId={project?.id ?? null}
+        onSelectProject={applyProject}
+        onProjectDeleted={handleProjectDeleted}
+        onSelectVibe={handleRestoreVibe}
+        onNotify={showToast}
+        onClose={() => setHistoryOpen(false)}
+      />
+
       <SettingsModal
         isOpen={settingsOpen}
         initialKey={apiKey}
@@ -281,7 +317,11 @@ function App(): JSX.Element {
         onClose={() => setSettingsOpen(false)}
       />
 
-      <Toast toast={toast} onDismiss={dismissToast} />
+      <Toast
+        toast={toast}
+        onDismiss={dismissToast}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
     </div>
   );
 }

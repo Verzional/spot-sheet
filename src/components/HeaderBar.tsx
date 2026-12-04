@@ -1,10 +1,11 @@
 import type { JSX } from "react";
-import { Minus, Pin, PinOff, Settings } from "lucide-react";
+import { History, Minus, Pin, PinOff, Settings } from "lucide-react";
 
 export interface HeaderBarProps {
   alwaysOnTop: boolean;
   hasApiKey: boolean;
   onTogglePin: () => void;
+  onOpenHistory: () => void;
   onOpenSettings: () => void;
   onHide: () => void;
 }
@@ -13,6 +14,7 @@ export function HeaderBar({
   alwaysOnTop,
   hasApiKey,
   onTogglePin,
+  onOpenHistory,
   onOpenSettings,
   onHide,
 }: HeaderBarProps): JSX.Element {
@@ -44,6 +46,16 @@ export function HeaderBar({
           }`}
         >
           {alwaysOnTop ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHistory}
+          aria-label="Open project and vibe history"
+          title="History"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-body"
+        >
+          <History className="h-3.5 w-3.5" />
         </button>
 
         <button

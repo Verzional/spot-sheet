@@ -76,3 +76,25 @@ export const DEFAULT_CUE_FILTER: CueFilter = {
 export type VibeMode = "sfx" | "foley" | "bg";
 
 export const DEFAULT_VIBE_MODE: VibeMode = "sfx";
+
+export type ProjectSourceKind = "youtube" | "local";
+
+export interface ProjectHistoryItem {
+  id: string;
+  source_key: string;
+  source_kind: ProjectSourceKind;
+  title: string;
+  cue_count: number;
+  completed_cue_count: number;
+  created_at: number;
+  last_opened_at: number;
+  files_available: boolean;
+}
+
+export interface VibeHistoryEntry {
+  id: number;
+  mode: VibeMode;
+  prompt: string;
+  layers: VibeLayers;
+  created_at: number;
+}

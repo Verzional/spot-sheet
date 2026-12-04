@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import {
+  AudioLines,
   ChevronDown,
   ChevronUp,
   Loader2,
@@ -17,14 +18,16 @@ import {
 import { onFocusVibeSearch, translateVibe } from "@/lib/tauri";
 import {
   DEFAULT_VIBE_MODE,
+  type VibeHistoryEntry,
   type VibeLayers,
   type VibeMode,
 } from "@/types/cue";
+import type { ToastVariant } from "@/components/Toast";
 
 export interface VibeSearchBarProps {
-  hasApiKey: boolean;
+  restoredVibe?: { entry: VibeHistoryEntry; nonce: number } | null;
   onSelectQuery: (query: string) => Promise<void>;
-  onOpenSettings: () => void;
+  onNotify: (message: string, variant?: ToastVariant) => void;
 }
 
 interface VibeModeOption {
@@ -108,9 +111,9 @@ const LAYER_GROUPS: readonly LayerGroupConfig[] = [
 ];
 
 export function VibeSearchBar({
-  hasApiKey,
+  restoredVibe = null,
   onSelectQuery,
-  onOpenSettings,
+  onNotify,
 }: VibeSearchBarProps): JSX.Element {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [mode, setMode] = useState<VibeMode>(DEFAULT_VIBE_MODE);
@@ -120,7 +123,19 @@ export function VibeSearchBar({
   const [results, setResults] = useState<VibeLayers | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [activePill, setActivePill] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!restoredVibe) {
+      return;
+    }
+    const { entry } = restoredVibe;
+    setMode(entry.mode);
+    setResultMode(entry.mode);
+    setPrompt(entry.prompt);
+    setResults(entry.layers);
+    setCollapsed(false);
+    setActivePill(null);
+  }, [restoredVibe]);
 
   useEffect(() => {
     let mounted = true;
@@ -151,7 +166,6 @@ export function VibeSearchBar({
     }
 
     setLoading(true);
-    setError(null);
     try {
       const translated = await translateVibe(trimmed, mode);
       setResults(translated);
@@ -165,7 +179,7 @@ export function VibeSearchBar({
           : typeof err === "string"
             ? err
             : "Failed to translate sound vibe.";
-      setError(message);
+      onNotify(message, "error");
     } finally {
       setLoading(false);
     }
@@ -174,7 +188,6 @@ export function VibeSearchBar({
   const handleClear = (): void => {
     setPrompt("");
     setResults(null);
-    setError(null);
     setActivePill(null);
     inputRef.current?.focus();
   };
@@ -184,8 +197,6 @@ export function VibeSearchBar({
     await onSelectQuery(query);
   };
 
-  const showSettingsCta =
-    !hasApiKey || (error !== null && error.toLowerCase().includes("settings"));
   const activeModeMeta =
     VIBE_MODE_OPTIONS.find((option) => option.key === mode) ??
     VIBE_MODE_OPTIONS[0];
@@ -194,12 +205,15 @@ export function VibeSearchBar({
   return (
     <section
       aria-label="Vibe search"
-      className="shrink-0 rounded-xl border border-studio-border bg-studio-surface p-2.5"
+      className="shrink-0 rounded-xl border border-studio-border bg-studio-surface px-3 pt-2 pb-2.5"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-medium text-studio-subtle">
-          Mode
-        </span>
+      <div className="mb-2 flex h-6 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <AudioLines className="h-3.5 w-3.5 shrink-0 text-layer-move" />
+          <span className="truncate text-[11px] font-semibold tracking-wider text-studio-muted uppercase">
+            Vibe Search
+          </span>
+        </div>
         <div
           className="flex items-center gap-1"
           role="group"
@@ -239,12 +253,7 @@ export function VibeSearchBar({
             ref={inputRef}
             type="text"
             value={prompt}
-            onChange={(event) => {
-              setPrompt(event.target.value);
-              if (error) {
-                setError(null);
-              }
-            }}
+            onChange={(event) => setPrompt(event.target.value)}
             placeholder={activeModeMeta.placeholder}
             aria-label="Describe a sound in English or Indonesian"
             disabled={loading}
@@ -273,24 +282,6 @@ export function VibeSearchBar({
           <span>Vibe</span>
         </button>
       </form>
-
-      {error && (
-        <div
-          role="alert"
-          className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-status-error/30 bg-status-error/10 px-2.5 py-1.5 text-[11px] text-status-error"
-        >
-          <span className="min-w-0 leading-snug">{error}</span>
-          {showSettingsCta && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="shrink-0 rounded border border-status-error/40 bg-studio-canvas px-2 py-0.5 text-[10px] font-medium text-studio-text transition-colors hover:bg-studio-elevated"
-            >
-              Settings
-            </button>
-          )}
-        </div>
-      )}
 
       {results && (
         <div className="mt-2.5 border-t border-studio-border pt-2">
