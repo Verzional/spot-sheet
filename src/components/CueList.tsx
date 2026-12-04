@@ -209,7 +209,7 @@ export function CueList({
       aria-label="Cue sheet"
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-surface"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-studio-border px-3 py-2">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-studio-border px-3">
         <div className="flex min-w-0 items-center gap-1.5">
           <ListMusic className="h-3.5 w-3.5 shrink-0 text-layer-body" />
           <span className="truncate text-[11px] font-semibold tracking-wider text-studio-muted uppercase">

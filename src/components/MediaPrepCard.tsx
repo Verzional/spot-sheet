@@ -31,7 +31,6 @@ export interface MediaPrepCardProps {
   project: ProjectData | null;
   onProjectReady: (project: ProjectData) => void;
   onNotify: (message: string, variant?: ToastVariant) => void;
-  onOpenSettings: () => void;
 }
 
 const SUPPORTED_VIDEO_RE = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
@@ -40,13 +39,11 @@ export function MediaPrepCard({
   project,
   onProjectReady,
   onNotify,
-  onOpenSettings,
 }: MediaPrepCardProps): JSX.Element {
   const [urlInput, setUrlInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragHover, setDragHover] = useState(false);
   const [progress, setProgress] = useState<PrepProgress | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const internalDragRef = useRef(false);
   const dragResetTimerRef = useRef<number | null>(null);
@@ -79,9 +76,6 @@ export function MediaPrepCard({
         return;
       }
       setProgress(update);
-      if (update.stage === "error") {
-        setError(update.message);
-      }
     }).then((fn) => {
       if (mounted) {
         unlisten = fn;
@@ -113,7 +107,6 @@ export function MediaPrepCard({
         return;
       }
       setBusy(true);
-      setError(null);
       setProgress({
         stage: "probing",
         message: "Inspecting local media file...",
@@ -132,7 +125,6 @@ export function MediaPrepCard({
             : typeof err === "string"
               ? err
               : "Failed to prep local file.";
-        setError(message);
         onNotify(message, "error");
       } finally {
         setBusy(false);
@@ -194,7 +186,6 @@ export function MediaPrepCard({
     }
 
     setBusy(true);
-    setError(null);
     setProgress({
       stage: "downloading",
       message: "Preparing YouTube download...",
@@ -214,7 +205,6 @@ export function MediaPrepCard({
           : typeof err === "string"
             ? err
             : "Failed to prep YouTube clip.";
-      setError(message);
       onNotify(message, "error");
     } finally {
       setBusy(false);
@@ -250,13 +240,13 @@ export function MediaPrepCard({
   return (
     <section
       aria-label="Media prep"
-      className={`shrink-0 rounded-xl border p-2.5 transition-colors ${
+      className={`shrink-0 rounded-xl border px-3 pt-2 pb-2.5 transition-colors ${
         dragHover
           ? "border-layer-hit bg-layer-hit/10"
           : "border-studio-border bg-studio-surface"
       }`}
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-2 flex h-6 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <Film className="h-3.5 w-3.5 shrink-0 text-layer-hit" />
           <span className="truncate text-[11px] font-semibold tracking-wider text-studio-muted uppercase">
@@ -275,12 +265,7 @@ export function MediaPrepCard({
           <input
             type="text"
             value={urlInput}
-            onChange={(event) => {
-              setUrlInput(event.target.value);
-              if (error) {
-                setError(null);
-              }
-            }}
+            onChange={(event) => setUrlInput(event.target.value)}
             placeholder="Paste YouTube URL..."
             aria-label="YouTube video URL"
             disabled={busy}
@@ -316,24 +301,6 @@ export function MediaPrepCard({
               style={{ width: `${Math.min(100, Math.max(8, progressPercent))}%` }}
             />
           </div>
-        </div>
-      )}
-
-      {error && !busy && (
-        <div
-          role="alert"
-          className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-status-error/30 bg-status-error/10 px-2.5 py-1.5 text-[11px] leading-snug text-status-error"
-        >
-          <span className="min-w-0">{error}</span>
-          {error.toLowerCase().includes("settings") && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="shrink-0 rounded border border-status-error/40 bg-studio-canvas px-2 py-0.5 text-[10px] font-medium text-studio-text transition-colors hover:bg-studio-elevated"
-            >
-              Settings
-            </button>
-          )}
         </div>
       )}
 
