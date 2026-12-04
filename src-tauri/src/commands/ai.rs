@@ -173,13 +173,13 @@ pub async fn spot_project_cues(
         .ok_or_else(|| format!("Project '{pid}' was not found."))?;
 
     if !Path::new(&project.ai_mp3_path).is_file() {
-        return Err("Prepared reference audio (ai_input.mp3) is missing on disk.".to_string());
+        return Err("Reference audio file is missing.".to_string());
     }
 
     transcode::emit_progress(
         &app,
         PrepStage::Spotting,
-        format!("Spotting cues with {model}..."),
+        "Spotting cues...",
         Some(80),
     );
 

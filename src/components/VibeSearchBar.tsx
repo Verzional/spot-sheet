@@ -48,13 +48,13 @@ const VIBE_MODE_OPTIONS: readonly VibeModeOption[] = [
     key: "foley",
     label: "Foley",
     description: "Footsteps, cloth movement, prop handling, and human effort",
-    placeholder: "Describe foley / movement (EN / ID)...",
+    placeholder: "Describe foley or movement (EN / ID)...",
   },
   {
     key: "bg",
     label: "BG",
     description: "Room tones, atmospheres, weather beds, walla, and hums",
-    placeholder: "Describe an ambience / room tone (EN / ID)...",
+    placeholder: "Describe ambience or room tone (EN / ID)...",
   },
 ];
 
@@ -178,7 +178,7 @@ export function VibeSearchBar({
           ? err.message
           : typeof err === "string"
             ? err
-            : "Failed to translate sound vibe.";
+            : "Couldn't generate Soundly tags.";
       onNotify(message, "error");
     } finally {
       setLoading(false);
@@ -274,8 +274,8 @@ export function VibeSearchBar({
         <button
           type="submit"
           disabled={loading || prompt.trim().length === 0}
-          aria-label="Translate vibe to UCS Soundly tags"
-          title="Translate to Soundly UCS pills (Enter)"
+          aria-label="Find Soundly tags"
+          title="Find Soundly tags (Enter)"
           className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-layer-body px-2.5 text-xs font-semibold text-studio-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-body"
         >
           <Sparkles className="h-3.5 w-3.5" />
@@ -287,7 +287,7 @@ export function VibeSearchBar({
         <div className="mt-2.5 border-t border-studio-border pt-2">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[10px] font-semibold tracking-wider text-studio-muted uppercase">
-              UCS Soundly Layers
+              Soundly Tags
             </span>
             <button
               type="button"

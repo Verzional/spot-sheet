@@ -27,7 +27,6 @@ export interface CueListProps {
   isPlaying: boolean;
   spotting: boolean;
   hasApiKey: boolean;
-  geminiModel: string;
   onSelectCue: (cueId: string) => void;
   onPlayCue: (cueId: string) => void;
   onToggleCueDone: (cueId: string, completed: boolean) => void;
@@ -108,7 +107,6 @@ function renderEmptyOrUnspotted(
   project: ProjectData | null,
   spotting: boolean,
   hasApiKey: boolean,
-  geminiModel: string,
   onSpotCues: () => Promise<void>,
   onOpenSettings: () => void,
 ): JSX.Element {
@@ -118,7 +116,7 @@ function renderEmptyOrUnspotted(
         <ListMusic className="h-5 w-5 text-studio-subtle" />
         <p className="text-xs font-medium text-studio-text">No reference loaded</p>
         <p className="max-w-[240px] text-[11px] leading-relaxed text-studio-subtle">
-          Spotted cues with Soundly UCS pills will appear here once a reference clip is prepped.
+          Load a video above to generate timestamped cues and Soundly search tags.
         </p>
       </div>
     );
@@ -136,8 +134,8 @@ function renderEmptyOrUnspotted(
       </p>
       <p className="max-w-[250px] text-[11px] leading-relaxed text-studio-subtle">
         {hasApiKey
-          ? `Audio is normalized. Run Gemini spotting (${geminiModel}) to generate timestamped Soundly cue cards.`
-          : "Add your Gemini API key in Settings to automatically spot cues from this reference audio."}
+          ? "Audio is ready. Spot cues to generate timestamped Soundly tags."
+          : "Add your Gemini API key in Settings to spot cues automatically."}
       </p>
       {hasApiKey ? (
         <button
@@ -153,7 +151,7 @@ function renderEmptyOrUnspotted(
           ) : (
             <Sparkles className="h-3.5 w-3.5" />
           )}
-          <span>{spotting ? "Spotting Cues..." : "Spot Cues with AI"}</span>
+          <span>{spotting ? "Spotting..." : "Spot Cues"}</span>
         </button>
       ) : (
         <button
@@ -174,7 +172,6 @@ export function CueList({
   isPlaying,
   spotting,
   hasApiKey,
-  geminiModel,
   onSelectCue,
   onPlayCue,
   onToggleCueDone,
@@ -227,10 +224,10 @@ export function CueList({
               onClick={() => {
                 void onSpotCues();
               }}
-              aria-label="Re-spot cues with AI"
+              aria-label="Re-spot cues"
               title={
                 hasApiKey
-                  ? "Re-spot cues with AI"
+                  ? "Re-spot cues"
                   : "Add Gemini API key in Settings to spot cues"
               }
               className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body"
@@ -281,7 +278,6 @@ export function CueList({
               project,
               spotting,
               hasApiKey,
-              geminiModel,
               onSpotCues,
               onOpenSettings,
             )
@@ -289,7 +285,7 @@ export function CueList({
             ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-6 text-center">
                 <p className="text-xs text-studio-subtle">
-                  No {formatActiveFilterLabels(filter)} cues spotted in this clip.
+                  No {formatActiveFilterLabels(filter)} cues in this clip.
                 </p>
                 <button
                   type="button"

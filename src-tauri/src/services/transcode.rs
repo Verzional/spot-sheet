@@ -435,7 +435,7 @@ async fn transcode_media_bundle(
     input_path: &Path,
     project_dir: &Path,
 ) -> Result<(PathBuf, PathBuf, PathBuf), String> {
-    emit_progress(app, PrepStage::Probing, "Probing source frame rate...", Some(35));
+    emit_progress(app, PrepStage::Probing, "Checking video frame rate...", Some(35));
     let probed_fps = probe_frame_rate(app, input_path).await?;
     if !probe_has_audio_stream(app, input_path).await? {
         return Err(
@@ -447,7 +447,7 @@ async fn transcode_media_bundle(
     emit_progress(
         app,
         PrepStage::Transcoding,
-        format!("Transcoding CFR DNxHR ({probed_fps} fps) + 48k WAV..."),
+        "Converting video & audio for Pro Tools...",
         Some(55),
     );
 

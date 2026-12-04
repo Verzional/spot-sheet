@@ -109,14 +109,14 @@ export function MediaPrepCard({
       setBusy(true);
       setProgress({
         stage: "probing",
-        message: "Inspecting local media file...",
+        message: "Checking video file...",
         percent: 20,
       });
 
       try {
         const prepped = await prepLocalFile(filePath);
         onProjectReady(prepped);
-        onNotify(`Prepped '${prepped.title}' for Pro Tools`, "success");
+        onNotify(`Ready: '${prepped.title}'`, "success");
       } catch (err: unknown) {
         await syncTranscodedFallback();
         const message =
@@ -188,7 +188,7 @@ export function MediaPrepCard({
     setBusy(true);
     setProgress({
       stage: "downloading",
-      message: "Preparing YouTube download...",
+      message: "Downloading from YouTube...",
       percent: 10,
     });
 
@@ -196,7 +196,7 @@ export function MediaPrepCard({
       const prepped = await prepYoutubeClip(trimmed);
       onProjectReady(prepped);
       setUrlInput("");
-      onNotify(`Prepped '${prepped.title}' for Pro Tools`, "success");
+      onNotify(`Ready: '${prepped.title}'`, "success");
     } catch (err: unknown) {
       await syncTranscodedFallback();
       const message =
@@ -225,7 +225,7 @@ export function MediaPrepCard({
 
     void startNativeFileDrag([project.video_pt_path, project.ref_wav_path])
       .catch(() => {
-        onNotify("Unable to start native file drag.", "error");
+        onNotify("Couldn't drag files.", "error");
       })
       .finally(() => {
         dragResetTimerRef.current = window.setTimeout(() => {
@@ -315,7 +315,7 @@ export function MediaPrepCard({
             </span>
             <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-status-online">
               <CheckCircle2 className="h-3 w-3" />
-              CFR Ready
+              Ready
             </span>
           </div>
 

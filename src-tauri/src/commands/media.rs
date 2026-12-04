@@ -35,7 +35,7 @@ async fn spot_and_persist_project(
         transcode::emit_progress(
             app,
             PrepStage::Spotting,
-            format!("Spotting cues with {model}..."),
+            "Spotting cues...",
             Some(80),
         );
         match gemini::spot_reference_audio(
@@ -59,7 +59,7 @@ async fn spot_and_persist_project(
     transcode::emit_progress(
         app,
         PrepStage::Ready,
-        "Pro Tools assets ready to drag",
+        "Ready to drag to Pro Tools",
         Some(100),
     );
     Ok(project)
@@ -86,7 +86,7 @@ pub async fn prep_youtube_clip(
         if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
             return spot_and_persist_project(&app, &state, cached).await;
         }
-        transcode::emit_progress(&app, PrepStage::Ready, "Loaded cached project", Some(100));
+        transcode::emit_progress(&app, PrepStage::Ready, "Loaded saved project", Some(100));
         return Ok(cached);
     }
 
@@ -139,7 +139,7 @@ pub async fn prep_local_file(
         if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
             return spot_and_persist_project(&app, &state, cached).await;
         }
-        transcode::emit_progress(&app, PrepStage::Ready, "Loaded cached project", Some(100));
+        transcode::emit_progress(&app, PrepStage::Ready, "Loaded saved project", Some(100));
         return Ok(cached);
     }
 
@@ -221,7 +221,7 @@ pub fn open_project(state: State<'_, AppState>, project_id: String) -> Result<Pr
         &project.ref_wav_path,
         &project.ai_mp3_path,
     ) {
-        return Err("Local media files for this project are missing on disk.".to_string());
+        return Err("Project files were moved or deleted.".to_string());
     }
     state
         .db

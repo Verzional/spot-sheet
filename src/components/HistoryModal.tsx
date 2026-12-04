@@ -236,7 +236,7 @@ export function HistoryModal({
       setProjects((prev) => prev.filter((candidate) => candidate.id !== item.id));
       setConfirmDeleteProjectId(null);
       onProjectDeleted(item.id);
-      onNotify(`Deleted '${item.title}' and local media files`, "info");
+      onNotify(`Deleted '${item.title}'`, "info");
     } catch (err: unknown) {
       onNotify(extractErrorMessage(err, "Failed to delete project."), "error");
     } finally {
@@ -404,8 +404,8 @@ export function HistoryModal({
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={
                 activeTab === "projects"
-                  ? "Filter prepped projects..."
-                  : "Filter vibe prompts or UCS tags..."
+                  ? "Search projects..."
+                  : "Search prompts or tags..."
               }
               aria-label={
                 activeTab === "projects"
@@ -451,10 +451,10 @@ export function HistoryModal({
               <div className="flex h-44 flex-col items-center justify-center gap-1.5 px-4 text-center">
                 <Film className="h-5 w-5 text-studio-subtle" />
                 <p className="text-xs font-medium text-studio-text">
-                  No prepped projects yet
+                  No projects yet
                 </p>
                 <p className="text-[11px] leading-relaxed text-studio-subtle">
-                  Clips prepped from YouTube or local files will appear here for quick switching.
+                  Videos you load from YouTube or your computer will show up here.
                 </p>
               </div>
             ) : filteredProjects.length === 0 ? (
@@ -491,7 +491,7 @@ export function HistoryModal({
                         title={
                           item.files_available
                             ? `Open "${item.title}"`
-                            : "Local media files are missing on disk"
+                            : "Project files were moved or deleted"
                         }
                         className="min-w-0 flex-1 text-left disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-layer-body"
                       >
@@ -547,7 +547,7 @@ export function HistoryModal({
                           disabled={isDeleting || isOpening}
                           onClick={() => setConfirmDeleteProjectId(item.id)}
                           aria-label={`Delete project "${item.title}"`}
-                          title="Delete project and local MOV/WAV files"
+                          title="Delete project and files"
                           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-studio-subtle transition-colors hover:bg-studio-elevated hover:text-status-error disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-layer-body"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -558,7 +558,7 @@ export function HistoryModal({
                     {isConfirming && (
                       <div className="mt-2 flex items-center justify-between gap-2 border-t border-studio-border/70 pt-2 text-[10px]">
                         <span className="min-w-0 truncate text-status-error">
-                          Delete record & local media files?
+                          Delete project and saved files?
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
                           <button
@@ -590,10 +590,10 @@ export function HistoryModal({
             <div className="flex h-44 flex-col items-center justify-center gap-1.5 px-4 text-center">
               <Sparkles className="h-5 w-5 text-studio-subtle" />
               <p className="text-xs font-medium text-studio-text">
-                No Vibe Search history yet
+                No vibe searches yet
               </p>
               <p className="text-[11px] leading-relaxed text-studio-subtle">
-                Translated EN/ID sound descriptions will be saved here for instant recall.
+                Your past Vibe Searches will show up here for quick reuse.
               </p>
             </div>
           ) : filteredVibes.length === 0 ? (

@@ -75,15 +75,13 @@ export function Toast({
       className="pointer-events-none fixed right-3 bottom-14 left-3 z-50 flex justify-center"
     >
       <div
-        className={`pointer-events-auto flex max-w-full shadow-lg ${toneClasses} ${
+        className={`pointer-events-auto flex max-w-full items-center gap-2 shadow-lg ${toneClasses} ${
           isError
-            ? "w-full items-start gap-2 rounded-xl border px-3 py-2"
-            : "items-center gap-2 rounded-full border py-1.5 pr-1.5 pl-3 text-xs"
+            ? "w-full rounded-xl border py-2 pr-2 pl-3"
+            : "rounded-full border py-1.5 pr-1.5 pl-3 text-xs"
         }`}
       >
-        <Icon
-          className={`h-3.5 w-3.5 shrink-0 ${isError ? "mt-0.5" : ""} ${iconTone}`}
-        />
+        <Icon className={`h-3.5 w-3.5 shrink-0 ${iconTone}`} />
         <span
           className={
             isError
