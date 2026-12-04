@@ -330,11 +330,19 @@ async fn post_gemini_json(
     send_gemini_request(request).await
 }
 
-fn is_latest_alias(id: &str) -> bool {
-    matches!(
-        id,
-        "gemini-flash-latest" | "gemini-flash-lite-latest" | "gemini-pro-latest"
-    )
+fn official_model_display_name(id: &str) -> Option<&'static str> {
+    match id {
+        "gemini-4-carbon" => Some("Gemini 4 Carbon"),
+        "gemini-4-neon" => Some("Gemini 4 Neon"),
+        "gemini-4-hydrogen" => Some("Gemini 4 Hydrogen"),
+        "gemini-3.8-flash" => Some("Gemini 3.8 Flash"),
+        "gemini-3.6-flash" => Some("Gemini 3.6 Flash"),
+        "gemini-3.5-flash-lite" => Some("Gemini 3.5 Flash-Lite"),
+        "gemini-3.1-flash-lite" => Some("Gemini 3.1 Flash-Lite"),
+        "gemini-3.1-pro-preview" | "gemini-3.1-pro" => Some("Gemini 3.1 Pro"),
+        "gemini-3-flash-preview" | "gemini-3-flash" => Some("Gemini 3 Flash"),
+        _ => None,
+    }
 }
 
 fn parse_gemini_version(id: &str) -> Option<(u32, u32)> {
@@ -351,9 +359,14 @@ fn parse_gemini_version(id: &str) -> Option<(u32, u32)> {
 
 fn is_spotsheet_candidate_model(id: &str) -> bool {
     const EXCLUDED_TOKENS: &[&str] = &[
+        "-latest",
         "-image",
+        "-nano-banana",
         "-tts",
         "-live",
+        "-transcribe",
+        "-omni",
+        "-argon",
         "-native-audio",
         "-customtools",
         "-computer-use",
@@ -368,17 +381,24 @@ fn is_spotsheet_candidate_model(id: &str) -> bool {
         return false;
     }
 
-    is_latest_alias(id) || parse_gemini_version(id).is_some_and(|(major, _)| major >= 3)
+    parse_gemini_version(id).is_some_and(|(major, _)| major >= 3)
 }
 
-fn model_sort_key(id: &str) -> (u8, std::cmp::Reverse<(u32, u32)>, &str) {
+fn model_tier_rank(id: &str) -> u8 {
+    match id {
+        "gemini-4-carbon" => 0,
+        "gemini-4-neon" => 1,
+        "gemini-4-hydrogen" => 2,
+        _ => 3,
+    }
+}
+
+fn model_sort_key(id: &str) -> (u8, std::cmp::Reverse<(u32, u32)>, u8, &str) {
     if id == DEFAULT_GEMINI_MODEL {
-        (0, std::cmp::Reverse((u32::MAX, u32::MAX)), id)
-    } else if is_latest_alias(id) {
-        (2, std::cmp::Reverse((0, 0)), id)
+        (0, std::cmp::Reverse((u32::MAX, u32::MAX)), 0, id)
     } else {
         let version = parse_gemini_version(id).unwrap_or((0, 0));
-        (1, std::cmp::Reverse(version), id)
+        (1, std::cmp::Reverse(version), model_tier_rank(id), id)
     }
 }
 
@@ -410,10 +430,13 @@ pub fn parse_models_response_body(body: &str) -> Result<Vec<GeminiModelOption>, 
             continue;
         }
 
-        let display_name = raw
-            .display_name
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
+        let display_name = official_model_display_name(&id)
+            .map(str::to_string)
+            .or_else(|| {
+                raw.display_name
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
             .unwrap_or_else(|| id.clone());
 
         options.push(GeminiModelOption { id, display_name });
@@ -586,7 +609,7 @@ pub fn validate_audio_payload_size(len: usize) -> Result<(), String> {
     }
     if len > MAX_INLINE_AUDIO_BYTES {
         return Err(
-            "Reference audio exceeds the inline Gemini spotting size limit (~30 minutes at 64kbps). Trim the clip before spotting."
+            "Audio clip is too long for automatic spotting (max ~30 minutes). Trim the clip and try again."
                 .to_string(),
         );
     }
@@ -742,8 +765,73 @@ mod tests {
                     "supportedGenerationMethods": ["generateContent"]
                 },
                 {
+                    "name": "models/gemini-3.1-pro-preview",
+                    "displayName": "Gemini 3.1 Pro Preview",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
                     "name": "models/gemini-3-flash-preview",
                     "displayName": "Gemini 3 Flash Preview",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.6-flash",
+                    "displayName": "Gemini 3.6 Flash Raw",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.8-flash",
+                    "displayName": "Gemini 3.8 Flash",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-4-hydrogen",
+                    "displayName": "Gemini 4 Hydrogen Raw",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-4-neon",
+                    "displayName": "Gemini 4 Neon Raw",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-4-carbon",
+                    "displayName": "Gemini 4 Carbon Raw",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-4-argon",
+                    "displayName": "Gemini 4 Argon (Deprecated)",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-4-live",
+                    "displayName": "Gemini 4 Live",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.8-live",
+                    "displayName": "Gemini 3.8 Live",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.8-flash-tts",
+                    "displayName": "Gemini 3.8 Flash TTS",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-3.5-transcribe",
+                    "displayName": "Gemini 3.5 Transcribe",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-omni-1.2-flash",
+                    "displayName": "Gemini Omni Flash",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-nano-banana-2.1",
+                    "displayName": "Nano Banana 2.1",
                     "supportedGenerationMethods": ["generateContent"]
                 },
                 {
@@ -762,18 +850,8 @@ mod tests {
                     "supportedGenerationMethods": ["generateContent"]
                 },
                 {
-                    "name": "models/gemini-2.5-flash-image",
-                    "displayName": "Nano Banana",
-                    "supportedGenerationMethods": ["generateContent"]
-                },
-                {
                     "name": "models/gemini-3.1-flash-image",
                     "displayName": "Nano Banana 2",
-                    "supportedGenerationMethods": ["generateContent"]
-                },
-                {
-                    "name": "models/gemini-2.5-flash-preview-tts",
-                    "displayName": "Gemini 2.5 Flash Preview TTS",
                     "supportedGenerationMethods": ["generateContent"]
                 },
                 {
@@ -785,11 +863,6 @@ mod tests {
                     "name": "models/text-embedding-004",
                     "displayName": "Embedding Model",
                     "supportedGenerationMethods": ["embedContent"]
-                },
-                {
-                    "name": "models/gemini-pro-vision-legacy",
-                    "displayName": "No Generate Content",
-                    "supportedGenerationMethods": ["countTokens"]
                 },
                 {
                     "name": "models/gemma-3-27b-it",
@@ -808,16 +881,36 @@ mod tests {
                     display_name: "Gemini 3.5 Flash-Lite".to_string(),
                 },
                 GeminiModelOption {
+                    id: "gemini-4-carbon".to_string(),
+                    display_name: "Gemini 4 Carbon".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-4-neon".to_string(),
+                    display_name: "Gemini 4 Neon".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-4-hydrogen".to_string(),
+                    display_name: "Gemini 4 Hydrogen".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-3.8-flash".to_string(),
+                    display_name: "Gemini 3.8 Flash".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-3.6-flash".to_string(),
+                    display_name: "Gemini 3.6 Flash".to_string(),
+                },
+                GeminiModelOption {
                     id: "gemini-3.1-flash-lite".to_string(),
-                    display_name: "Gemini 3.1 Flash Lite".to_string(),
+                    display_name: "Gemini 3.1 Flash-Lite".to_string(),
+                },
+                GeminiModelOption {
+                    id: "gemini-3.1-pro-preview".to_string(),
+                    display_name: "Gemini 3.1 Pro".to_string(),
                 },
                 GeminiModelOption {
                     id: "gemini-3-flash-preview".to_string(),
-                    display_name: "Gemini 3 Flash Preview".to_string(),
-                },
-                GeminiModelOption {
-                    id: "gemini-flash-latest".to_string(),
-                    display_name: "Gemini Flash Latest".to_string(),
+                    display_name: "Gemini 3 Flash".to_string(),
                 },
             ]
         );
