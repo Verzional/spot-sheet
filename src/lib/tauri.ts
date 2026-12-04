@@ -245,7 +245,7 @@ export async function onPrepProgress(
 
 export async function getAppVersion(): Promise<string> {
   if (!isTauriRuntime()) {
-    return "0.3.0";
+    return "0.4.0";
   }
   return getVersion();
 }

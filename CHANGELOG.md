@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Added
+- **ai**: tag spotted cues with `sfx`, `foley`, or `bg` category and align Gemini model selector with official docs
+- **ui**: make Cue Sheet `SFX` / `Foley` / `BG` chips an instant client-side filter
+- **history**: add searchable History modal for prepped projects (with safe media deletion) and Vibe Searches (with instant zero-API restore)
+- **updater**: add in-app updates via GitHub Releases (`Settings -> Updates` tab and update banner)
+
+### Fixed
+- **ui**: unify dismissible error toasts, center toast layout, align card headers, and simplify app copy
+- **ci**: pass updater override config via file path on Windows
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

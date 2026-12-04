@@ -61,7 +61,7 @@ export function SettingsModal({
   isOpen,
   initialKey,
   initialModel,
-  appVersion = "0.3.0",
+  appVersion = "0.4.0",
   availableUpdate = null,
   checkingUpdate = false,
   installingUpdate = false,
