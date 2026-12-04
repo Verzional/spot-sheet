@@ -8,36 +8,70 @@ import {
   useState,
 } from "react";
 import {
+  ArrowDownCircle,
   CheckCircle2,
   Eye,
   EyeOff,
-  KeyRound,
   Loader2,
+  RefreshCw,
+  Settings,
   X,
 } from "lucide-react";
 import { listGeminiModels } from "@/lib/tauri";
 import {
   DEFAULT_GEMINI_MODEL,
+  type AppUpdateInfo,
   type GeminiModelOption,
 } from "@/types/cue";
 
 const CUSTOM_MODEL_OPTION = "__custom__";
 
+const OFFICIAL_MODEL_NAMES: Readonly<Record<string, string>> = {
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+  "gemini-4-carbon": "Gemini 4 Carbon",
+  "gemini-4-neon": "Gemini 4 Neon",
+  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+  "gemini-3.8-flash": "Gemini 3.8 Flash",
+  "gemini-3.6-flash": "Gemini 3.6 Flash",
+  "gemini-3.1-flash-lite": "Gemini 3.1 Flash-Lite",
+  "gemini-3.1-pro-preview": "Gemini 3.1 Pro",
+  "gemini-3.1-pro": "Gemini 3.1 Pro",
+  "gemini-3-flash-preview": "Gemini 3 Flash",
+  "gemini-3-flash": "Gemini 3 Flash",
+};
+
 export interface SettingsModalProps {
   isOpen: boolean;
   initialKey: string | null;
   initialModel: string;
+  appVersion?: string;
+  availableUpdate?: AppUpdateInfo | null;
+  checkingUpdate?: boolean;
+  installingUpdate?: boolean;
+  updateProgress?: number | null;
+  onCheckForUpdates?: () => Promise<void>;
+  onInstallUpdate?: () => Promise<void>;
   onSave: (settings: { apiKey: string; model: string }) => Promise<void>;
   onClose: () => void;
 }
+
+type SettingsTab = "api" | "updates";
 
 export function SettingsModal({
   isOpen,
   initialKey,
   initialModel,
+  appVersion = "0.3.0",
+  availableUpdate = null,
+  checkingUpdate = false,
+  installingUpdate = false,
+  updateProgress = null,
+  onCheckForUpdates,
+  onInstallUpdate,
   onSave,
   onClose,
 }: SettingsModalProps): JSX.Element | null {
+  const [activeTab, setActiveTab] = useState<SettingsTab>("api");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [selectedOption, setSelectedOption] = useState(DEFAULT_GEMINI_MODEL);
@@ -67,7 +101,7 @@ export function SettingsModal({
           ? err.message
           : typeof err === "string"
             ? err
-            : "Could not fetch Gemini models.";
+            : "Couldn't load models.";
       setModelsError(message);
     } finally {
       setLoadingModels(false);
@@ -79,6 +113,7 @@ export function SettingsModal({
       return;
     }
     const normalizedInitialModel = initialModel.trim() || DEFAULT_GEMINI_MODEL;
+    setActiveTab("api");
     setApiKeyInput(initialKey ?? "");
     setShowKey(false);
     setSelectedOption(normalizedInitialModel);
@@ -120,7 +155,10 @@ export function SettingsModal({
 
     const active = initialModel.trim();
     if (active && !byId.has(active)) {
-      byId.set(active, { id: active, display_name: active });
+      byId.set(active, {
+        id: active,
+        display_name: OFFICIAL_MODEL_NAMES[active] ?? active,
+      });
     }
 
     return Array.from(byId.values());
@@ -137,13 +175,13 @@ export function SettingsModal({
     event.preventDefault();
     const trimmedKey = apiKeyInput.trim();
     if (!trimmedKey) {
-      setError("Please enter a valid Gemini API key.");
+      setError("Please enter your Gemini API key.");
       return;
     }
 
     const resolvedModel = (isCustomMode ? customModel : selectedOption).trim();
     if (!resolvedModel) {
-      setError("Please select or enter a Gemini model ID.");
+      setError("Please choose or enter a model.");
       return;
     }
 
@@ -166,17 +204,22 @@ export function SettingsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
     >
       <div className="studio-scroll max-h-[90vh] w-full max-w-[336px] overflow-y-auto rounded-xl border border-studio-border-strong bg-studio-surface shadow-2xl">
         <div className="flex items-center justify-between border-b border-studio-border px-4 py-3">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-layer-body" />
+            <Settings className="h-4 w-4 text-layer-body" />
             <h2
               id="settings-modal-title"
               className="text-xs font-semibold tracking-wide text-studio-text uppercase"
             >
-              Gemini API Settings
+              Settings
             </h2>
           </div>
           <button
@@ -189,7 +232,49 @@ export function SettingsModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3 p-4">
+        {(onCheckForUpdates || availableUpdate) && (
+          <div
+            className="flex items-center gap-1 border-b border-studio-border px-4 py-2"
+            role="tablist"
+            aria-label="Settings sections"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "api"}
+              onClick={() => setActiveTab("api")}
+              className={`inline-flex h-7 items-center rounded-md px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${
+                activeTab === "api"
+                  ? "bg-layer-body/15 text-layer-body"
+                  : "text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+              }`}
+            >
+              Gemini API
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "updates"}
+              onClick={() => setActiveTab("updates")}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-layer-body ${
+                activeTab === "updates"
+                  ? "bg-layer-body/15 text-layer-body"
+                  : "text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+              }`}
+            >
+              <span>Updates</span>
+              {availableUpdate && (
+                <span
+                  aria-label="Update available"
+                  className="h-1.5 w-1.5 rounded-full bg-layer-body"
+                />
+              )}
+            </button>
+          </div>
+        )}
+
+        {activeTab === "api" ? (
+          <form onSubmit={handleSubmit} className="space-y-3 p-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label
@@ -290,7 +375,7 @@ export function SettingsModal({
                   {option.display_name}
                 </option>
               ))}
-              <option value={CUSTOM_MODEL_OPTION}>Custom model ID...</option>
+              <option value={CUSTOM_MODEL_OPTION}>Custom model...</option>
             </select>
 
             {isCustomMode && (
@@ -305,7 +390,7 @@ export function SettingsModal({
                   }
                 }}
                 placeholder="e.g. gemini-3.8-flash"
-                aria-label="Custom Gemini model ID"
+                aria-label="Custom Gemini model"
                 autoComplete="off"
                 spellCheck={false}
                 className="h-9 w-full rounded-lg border border-studio-border-strong bg-studio-canvas px-3 font-mono text-xs text-studio-text placeholder:text-studio-subtle focus:border-layer-body focus:outline-none"
@@ -317,7 +402,7 @@ export function SettingsModal({
             )}
 
             <p className="text-[11px] leading-relaxed text-studio-subtle">
-              Saved locally for Vibe Search and Cue Spotting.
+              Used for Vibe Search and Cue Sheet.
             </p>
           </div>
 
@@ -330,7 +415,7 @@ export function SettingsModal({
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-1">
+          <div className="flex items-center justify-end gap-2 border-t border-studio-border pt-3">
             <button
               type="button"
               onClick={onClose}
@@ -347,6 +432,78 @@ export function SettingsModal({
             </button>
           </div>
         </form>
+        ) : (
+          <div className="space-y-3 p-4">
+            <div className="space-y-2 rounded-lg border border-studio-border bg-studio-canvas/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-studio-text">
+                  SpotSheet
+                </span>
+                <span className="rounded bg-studio-surface px-1.5 py-0.5 font-mono text-[10px] text-studio-muted">
+                  v{appVersion}
+                </span>
+              </div>
+              {availableUpdate ? (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-layer-body">
+                    Version {availableUpdate.version} is ready.
+                  </p>
+                  {availableUpdate.notes && (
+                    <p className="studio-scroll max-h-24 overflow-y-auto text-[11px] leading-relaxed whitespace-pre-line text-studio-muted">
+                      {availableUpdate.notes}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] leading-relaxed text-studio-subtle">
+                  Check if a newer version of SpotSheet is available.
+                </p>
+              )}
+            </div>
+
+            {availableUpdate && onInstallUpdate ? (
+              <button
+                type="button"
+                disabled={installingUpdate}
+                onClick={() => {
+                  void onInstallUpdate();
+                }}
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-layer-body px-3 text-xs font-semibold text-studio-canvas transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-body"
+              >
+                {installingUpdate ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ArrowDownCircle className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {installingUpdate
+                    ? updateProgress !== null
+                      ? `Updating ${updateProgress}%...`
+                      : "Updating..."
+                    : "Update & Restart"}
+                </span>
+              </button>
+            ) : (
+              onCheckForUpdates && (
+                <button
+                  type="button"
+                  disabled={checkingUpdate || installingUpdate}
+                  onClick={() => {
+                    void onCheckForUpdates();
+                  }}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-studio-border-strong bg-studio-canvas px-3 text-xs font-medium text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-layer-body"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 text-studio-muted ${checkingUpdate ? "animate-spin text-layer-body" : ""}`}
+                  />
+                  <span>
+                    {checkingUpdate ? "Checking for updates..." : "Check for updates"}
+                  </span>
+                </button>
+              )
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,19 +1,26 @@
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
+import { getVersion } from "@tauri-apps/api/app";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
   DEFAULT_GEMINI_MODEL,
+  type AppUpdateInfo,
   type GeminiModelOption,
   type PrepProgress,
   type ProjectData,
   type ProjectHistoryItem,
   type SoundlyDispatchResult,
+  type UpdateDownloadProgress,
   type VibeHistoryEntry,
   type VibeLayers,
   type VibeMode,
 } from "@/types/cue";
+
+let pendingUpdate: Update | null = null;
 
 // Minimal 1x1 transparent PNG data URI so native OLE/OS drag never fails due to missing icon paths.
 const DRAG_PREVIEW_PNG_DATA_URI =
@@ -75,14 +82,14 @@ export async function listProjects(): Promise<ProjectHistoryItem[]> {
 
 export async function openProject(projectId: string): Promise<ProjectData> {
   if (!isTauriRuntime()) {
-    throw new Error("Project history requires the SpotSheet desktop runtime.");
+    throw new Error("Only available in the desktop app.");
   }
   return invoke<ProjectData>("open_project", { projectId });
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new Error("Deleting projects requires the SpotSheet desktop runtime.");
+    throw new Error("Only available in the desktop app.");
   }
   return invoke<void>("delete_project", { projectId });
 }
@@ -96,14 +103,14 @@ export async function listVibeHistory(): Promise<VibeHistoryEntry[]> {
 
 export async function deleteVibeHistoryEntry(entryId: number): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new Error("Vibe history requires the SpotSheet desktop runtime.");
+    throw new Error("Only available in the desktop app.");
   }
   return invoke<void>("delete_vibe_history_entry", { entryId });
 }
 
 export async function clearVibeHistory(): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new Error("Vibe history requires the SpotSheet desktop runtime.");
+    throw new Error("Only available in the desktop app.");
   }
   return invoke<void>("clear_vibe_history");
 }
@@ -131,7 +138,7 @@ export function resolveAudioAssetUrl(filePath: string): string {
 
 export async function saveApiKey(apiKey: string): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new Error("API key storage requires the SpotSheet desktop runtime.");
+    throw new Error("Only available in the desktop app.");
   }
   return invoke<void>("save_api_key", { apiKey });
 }
@@ -152,7 +159,7 @@ export async function getGeminiModel(): Promise<string> {
 
 export async function saveGeminiModel(model: string): Promise<string> {
   if (!isTauriRuntime()) {
-    throw new Error("Model configuration requires the SpotSheet desktop runtime.");
+    throw new Error("Only available in the desktop app.");
   }
   return invoke<string>("save_gemini_model", { model });
 }
@@ -234,4 +241,82 @@ export async function onPrepProgress(
   return listen<PrepProgress>("prep-progress", (event) => {
     handler(event.payload);
   });
+}
+
+export async function getAppVersion(): Promise<string> {
+  if (!isTauriRuntime()) {
+    return "0.3.0";
+  }
+  return getVersion();
+}
+
+export async function checkForAppUpdate(): Promise<AppUpdateInfo | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+
+  let nextUpdate: Update | null = null;
+  try {
+    nextUpdate = await check();
+  } catch (err: unknown) {
+    const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+    if (/valid release json|404/i.test(raw)) {
+      throw new Error("No updates available yet.");
+    }
+    throw err instanceof Error
+      ? err
+      : new Error(raw || "Failed to check for updates.");
+  }
+
+  if (pendingUpdate) {
+    await pendingUpdate.close().catch(() => {});
+    pendingUpdate = null;
+  }
+
+  if (!nextUpdate) {
+    return null;
+  }
+
+  pendingUpdate = nextUpdate;
+  return {
+    version: nextUpdate.version,
+    currentVersion: nextUpdate.currentVersion,
+    notes: nextUpdate.body?.trim() ? nextUpdate.body.trim() : null,
+  };
+}
+
+export async function installPendingAppUpdate(
+  onProgress?: (progress: UpdateDownloadProgress) => void,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("Only available in the desktop app.");
+  }
+
+  if (!pendingUpdate) {
+    const fresh = await check();
+    if (!fresh) {
+      throw new Error("SpotSheet is already up to date.");
+    }
+    pendingUpdate = fresh;
+  }
+
+  const updateToInstall = pendingUpdate;
+  let downloaded = 0;
+  let total: number | null = null;
+
+  await updateToInstall.downloadAndInstall((event) => {
+    if (event.event === "Started") {
+      total = event.data.contentLength ?? null;
+      downloaded = 0;
+      onProgress?.({ downloaded, total });
+    } else if (event.event === "Progress") {
+      downloaded += event.data.chunkLength;
+      onProgress?.({ downloaded, total });
+    } else if (event.event === "Finished") {
+      onProgress?.({ downloaded: total ?? downloaded, total });
+    }
+  });
+
+  pendingUpdate = null;
+  await relaunch();
 }

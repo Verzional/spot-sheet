@@ -42,5 +42,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMzNEY5M0YxQ0I3QjA2NjAKUldSZ0Judkw4Wk5QTTk0WEYzaWlNMDhmQnFsVFJ6bXJ0VWwzY3hLUWgzakZVVUtsODlwOC9rWEoK",
+      "endpoints": [
+        "https://github.com/Verzional/spot-sheet/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

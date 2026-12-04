@@ -1,4 +1,5 @@
 import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowDownCircle, Loader2, X } from "lucide-react";
 import { AudioScrubber } from "@/components/AudioScrubber";
 import { CueList } from "@/components/CueList";
 import { HeaderBar } from "@/components/HeaderBar";
@@ -8,10 +9,13 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { Toast, type ToastMessage, type ToastVariant } from "@/components/Toast";
 import { VibeSearchBar } from "@/components/VibeSearchBar";
 import {
+  checkForAppUpdate,
   getApiKey,
+  getAppVersion,
   getGeminiModel,
   getLatestProject,
   hideMainWindow,
+  installPendingAppUpdate,
   saveApiKey,
   saveGeminiModel,
   sendToSoundly,
@@ -21,6 +25,7 @@ import {
 } from "@/lib/tauri";
 import {
   DEFAULT_GEMINI_MODEL,
+  type AppUpdateInfo,
   type Cue,
   type ProjectData,
   type VibeHistoryEntry,
@@ -31,6 +36,12 @@ function App(): JSX.Element {
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [geminiModel, setGeminiModel] = useState<string>(DEFAULT_GEMINI_MODEL);
+  const [appVersion, setAppVersion] = useState<string>("0.3.0");
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [playTrigger, setPlayTrigger] = useState(0);
@@ -88,7 +99,7 @@ function App(): JSX.Element {
       })
       .catch(() => {
         if (active) {
-          showToast("Unable to load saved settings.", "error");
+          showToast("Couldn't load settings.", "error");
         }
       });
 
@@ -112,6 +123,25 @@ function App(): JSX.Element {
         // Non-fatal: startup continues cleanly without a restored project.
       });
 
+    void getAppVersion()
+      .then((ver) => {
+        if (active) {
+          setAppVersion(ver);
+        }
+      })
+      .catch(() => {});
+
+    void checkForAppUpdate()
+      .then((info) => {
+        if (active && info) {
+          setAvailableUpdate(info);
+          setUpdateDismissed(false);
+        }
+      })
+      .catch(() => {
+        // Silent background check: ignore offline or rate-limit failures on launch.
+      });
+
     return () => {
       active = false;
     };
@@ -129,10 +159,10 @@ function App(): JSX.Element {
     setAlwaysOnTop(nextPinned);
     try {
       await setWindowAlwaysOnTop(nextPinned);
-      showToast(nextPinned ? "Pinned always-on-top" : "Unpinned window", "info");
+      showToast(nextPinned ? "Pinned on top" : "Unpinned", "info");
     } catch {
       setAlwaysOnTop(!nextPinned);
-      showToast("Failed to update window pin state.", "error");
+      showToast("Couldn't update pin setting.", "error");
     }
   };
 
@@ -155,7 +185,7 @@ function App(): JSX.Element {
     const savedModel = await saveGeminiModel(nextModel);
     setApiKey(nextKey);
     setGeminiModel(savedModel);
-    showToast(`Saved settings (${savedModel})`, "success");
+    showToast("Settings saved", "success");
   };
 
   const handleDispatchSoundly = useCallback(
@@ -173,7 +203,7 @@ function App(): JSX.Element {
             ? err.message
             : typeof err === "string"
               ? err
-              : "Failed to dispatch query to Soundly.";
+              : "Couldn't send to Soundly.";
         showToast(message, "error");
       }
     },
@@ -220,11 +250,64 @@ function App(): JSX.Element {
             ),
           };
         });
-        showToast("Failed to save cue completion state.", "error");
+        showToast("Couldn't save cue state.", "error");
       });
     },
     [project, showToast],
   );
+
+  const handleCheckForUpdates = useCallback(async (): Promise<void> => {
+    if (checkingUpdate || installingUpdate) {
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const info = await checkForAppUpdate();
+      if (info) {
+        setAvailableUpdate(info);
+        setUpdateDismissed(false);
+        showToast(`Update v${info.version} available`, "info");
+      } else {
+        setAvailableUpdate(null);
+        showToast("SpotSheet is up to date", "success");
+      }
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === "string"
+            ? err
+            : "Failed to check for updates.";
+      showToast(message, "error");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [checkingUpdate, installingUpdate, showToast]);
+
+  const handleInstallUpdate = useCallback(async (): Promise<void> => {
+    if (installingUpdate) {
+      return;
+    }
+    setInstallingUpdate(true);
+    setUpdateProgress(null);
+    try {
+      await installPendingAppUpdate(({ downloaded, total }) => {
+        if (total && total > 0) {
+          setUpdateProgress(Math.min(100, Math.round((downloaded / total) * 100)));
+        }
+      });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === "string"
+            ? err
+            : "Failed to install update.";
+      showToast(message, "error");
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
+    }
+  }, [installingUpdate, showToast]);
 
   const handleSpotCues = useCallback(async (): Promise<void> => {
     if (!project || spotting) {
@@ -263,6 +346,47 @@ function App(): JSX.Element {
         }}
       />
 
+      {availableUpdate && !updateDismissed && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-layer-body/30 bg-layer-body/10 px-3 py-1.5 text-[11px]">
+          <div className="flex min-w-0 items-center gap-1.5 text-studio-text">
+            <ArrowDownCircle className="h-3.5 w-3.5 shrink-0 text-layer-body" />
+            <span className="truncate font-medium">
+              v{availableUpdate.version} available
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={installingUpdate}
+              onClick={() => {
+                void handleInstallUpdate();
+              }}
+              className="inline-flex h-6 items-center gap-1 rounded-md bg-layer-body px-2 text-[10px] font-semibold text-studio-canvas transition-opacity hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-layer-body"
+            >
+              {installingUpdate && <Loader2 className="h-3 w-3 animate-spin" />}
+              <span>
+                {installingUpdate
+                  ? updateProgress !== null
+                    ? `${updateProgress}%`
+                    : "Installing..."
+                  : "Update"}
+              </span>
+            </button>
+            {!installingUpdate && (
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(true)}
+                aria-label="Dismiss update banner"
+                title="Dismiss"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text focus-visible:outline-2 focus-visible:outline-layer-body"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <main className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-3 pt-2.5">
         <VibeSearchBar
           restoredVibe={restoredVibe}
@@ -282,7 +406,6 @@ function App(): JSX.Element {
           isPlaying={isCuePlaying}
           spotting={spotting}
           hasApiKey={Boolean(apiKey)}
-          geminiModel={geminiModel}
           onSelectCue={handleSelectCue}
           onPlayCue={handlePlayCue}
           onToggleCueDone={handleToggleCueDone}
@@ -313,6 +436,13 @@ function App(): JSX.Element {
         isOpen={settingsOpen}
         initialKey={apiKey}
         initialModel={geminiModel}
+        appVersion={appVersion}
+        availableUpdate={availableUpdate}
+        checkingUpdate={checkingUpdate}
+        installingUpdate={installingUpdate}
+        updateProgress={updateProgress}
+        onCheckForUpdates={handleCheckForUpdates}
+        onInstallUpdate={handleInstallUpdate}
         onSave={handleSaveSettings}
         onClose={() => setSettingsOpen(false)}
       />

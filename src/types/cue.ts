@@ -98,3 +98,14 @@ export interface VibeHistoryEntry {
   layers: VibeLayers;
   created_at: number;
 }
+
+export interface AppUpdateInfo {
+  version: string;
+  currentVersion: string;
+  notes: string | null;
+}
+
+export interface UpdateDownloadProgress {
+  downloaded: number;
+  total: number | null;
+}
