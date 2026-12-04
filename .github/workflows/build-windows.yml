@@ -95,7 +95,13 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           if (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
-            pnpm tauri build --config src-tauri/tauri.release-windows.conf.json --config '{"bundle":{"createUpdaterArtifacts":true}}'
+            $updaterConfig = Join-Path $env:RUNNER_TEMP "tauri.updater.conf.json"
+            [System.IO.File]::WriteAllText(
+              $updaterConfig,
+              '{"bundle":{"createUpdaterArtifacts":true}}',
+              (New-Object System.Text.UTF8Encoding($false))
+            )
+            pnpm tauri build --config src-tauri/tauri.release-windows.conf.json --config $updaterConfig
           } else {
             if ($env:GITHUB_REF -like "refs/tags/v*") {
               throw "TAURI_SIGNING_PRIVATE_KEY secret is required for tagged updater releases."
