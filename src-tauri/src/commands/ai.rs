@@ -3,7 +3,9 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::models::{GeminiModelOption, PrepStage, ProjectData, VibeLayers, VibeMode};
+use crate::models::{
+    GeminiModelOption, PrepStage, ProjectData, VibeHistoryEntry, VibeLayers, VibeMode,
+};
 use crate::services::db::{Database, SETTING_GEMINI_API_KEY, SETTING_GEMINI_MODEL};
 use crate::services::{gemini, transcode};
 
@@ -109,7 +111,37 @@ pub async fn translate_vibe(
     }
     let api_key = require_api_key(&state.db)?;
     let model = get_selected_model(&state.db)?;
-    gemini::translate_vibe(&api_key, &model, trimmed, mode.unwrap_or_default()).await
+    let resolved_mode = mode.unwrap_or_default();
+    let layers = gemini::translate_vibe(&api_key, &model, trimmed, resolved_mode).await?;
+    let _ = state.db.record_vibe_history(
+        resolved_mode,
+        trimmed,
+        &layers,
+        transcode::current_unix_timestamp(),
+    );
+    Ok(layers)
+}
+
+#[tauri::command]
+pub fn list_vibe_history(state: State<'_, AppState>) -> Result<Vec<VibeHistoryEntry>, String> {
+    state.db.list_vibe_history()
+}
+
+#[tauri::command]
+pub fn delete_vibe_history_entry(
+    state: State<'_, AppState>,
+    entry_id: i64,
+) -> Result<(), String> {
+    let deleted = state.db.delete_vibe_history_entry(entry_id)?;
+    if !deleted {
+        return Err("Vibe history entry was not found.".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clear_vibe_history(state: State<'_, AppState>) -> Result<(), String> {
+    state.db.clear_vibe_history()
 }
 
 #[tauri::command]

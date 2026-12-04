@@ -4,7 +4,7 @@ use tauri::{AppHandle, State};
 
 use crate::AppState;
 use crate::commands::ai::{get_selected_model, optional_api_key};
-use crate::models::{PrepStage, ProjectData};
+use crate::models::{PrepStage, ProjectData, ProjectHistoryItem, ProjectSourceKind};
 use crate::services::gemini;
 use crate::services::transcode::{self, TranscodeArtifacts};
 
@@ -80,6 +80,9 @@ pub async fn prep_youtube_clip(
             &cached.ai_mp3_path,
         )
     {
+        let _ = state
+            .db
+            .touch_project_opened(&cached.id, transcode::current_unix_timestamp());
         if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
             return spot_and_persist_project(&app, &state, cached).await;
         }
@@ -130,6 +133,9 @@ pub async fn prep_local_file(
             &cached.ai_mp3_path,
         )
     {
+        let _ = state
+            .db
+            .touch_project_opened(&cached.id, transcode::current_unix_timestamp());
         if cached.cues.is_empty() && optional_api_key(&state.db)?.is_some() {
             return spot_and_persist_project(&app, &state, cached).await;
         }
@@ -164,4 +170,82 @@ pub fn get_latest_project(state: State<'_, AppState>) -> Result<Option<ProjectDa
     } else {
         Ok(None)
     }
+}
+
+#[tauri::command]
+pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<ProjectHistoryItem>, String> {
+    let rows = state.db.list_projects_with_opened_at()?;
+    let items = rows
+        .into_iter()
+        .map(|(project, last_opened_at)| {
+            let source_kind = if project.source_key.starts_with("yt:") {
+                ProjectSourceKind::Youtube
+            } else {
+                ProjectSourceKind::Local
+            };
+            let cue_count = project.cues.len();
+            let completed_cue_count = project.cues.iter().filter(|cue| cue.completed).count();
+            let files_available = transcode::artifacts_exist_on_disk(
+                &project.video_pt_path,
+                &project.ref_wav_path,
+                &project.ai_mp3_path,
+            );
+            ProjectHistoryItem {
+                id: project.id,
+                source_key: project.source_key,
+                source_kind,
+                title: project.title,
+                cue_count,
+                completed_cue_count,
+                created_at: project.created_at,
+                last_opened_at,
+                files_available,
+            }
+        })
+        .collect();
+    Ok(items)
+}
+
+#[tauri::command]
+pub fn open_project(state: State<'_, AppState>, project_id: String) -> Result<ProjectData, String> {
+    let pid = project_id.trim();
+    if pid.is_empty() {
+        return Err("Project ID is required.".to_string());
+    }
+    let project = state
+        .db
+        .find_project_by_id(pid)?
+        .ok_or_else(|| format!("Project '{pid}' was not found."))?;
+    if !transcode::artifacts_exist_on_disk(
+        &project.video_pt_path,
+        &project.ref_wav_path,
+        &project.ai_mp3_path,
+    ) {
+        return Err("Local media files for this project are missing on disk.".to_string());
+    }
+    state
+        .db
+        .touch_project_opened(pid, transcode::current_unix_timestamp())?;
+    Ok(project)
+}
+
+#[tauri::command]
+pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
+    let pid = project_id.trim().to_string();
+    if pid.is_empty() {
+        return Err("Project ID is required.".to_string());
+    }
+    let exists = state.db.find_project_by_id(&pid)?.is_some();
+    if !exists {
+        return Err(format!("Project '{pid}' was not found."));
+    }
+
+    let app_data_dir = state.app_data_dir.clone();
+    let dir_id = pid.clone();
+    tokio::task::spawn_blocking(move || transcode::remove_project_dir(&app_data_dir, &dir_id))
+        .await
+        .map_err(|err| format!("Failed to clean up project directory: {err}"))??;
+
+    state.db.delete_project(&pid)?;
+    Ok(())
 }

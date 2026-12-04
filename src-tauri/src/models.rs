@@ -41,6 +41,24 @@ pub enum VibeMode {
     Bg,
 }
 
+impl VibeMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Sfx => "sfx",
+            Self::Foley => "foley",
+            Self::Bg => "bg",
+        }
+    }
+
+    pub fn from_db_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "foley" => Self::Foley,
+            "bg" => Self::Bg,
+            _ => Self::Sfx,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VibeLayers {
     pub transient: Vec<String>,
@@ -57,6 +75,35 @@ pub struct ProjectData {
     pub ref_wav_path: String,
     pub ai_mp3_path: String,
     pub cues: Vec<Cue>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectSourceKind {
+    Youtube,
+    Local,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProjectHistoryItem {
+    pub id: String,
+    pub source_key: String,
+    pub source_kind: ProjectSourceKind,
+    pub title: String,
+    pub cue_count: usize,
+    pub completed_cue_count: usize,
+    pub created_at: i64,
+    pub last_opened_at: i64,
+    pub files_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VibeHistoryEntry {
+    pub id: i64,
+    pub mode: VibeMode,
+    pub prompt: String,
+    pub layers: VibeLayers,
     pub created_at: i64,
 }
 
@@ -243,5 +290,51 @@ mod tests {
             let decoded: VibeMode = serde_json::from_str(&encoded).expect("deserialize vibe mode");
             assert_eq!(decoded, variant);
         }
+    }
+
+    #[test]
+    fn history_dtos_and_vibe_mode_db_helpers_round_trip() {
+        assert_eq!(VibeMode::Sfx.as_str(), "sfx");
+        assert_eq!(VibeMode::Foley.as_str(), "foley");
+        assert_eq!(VibeMode::Bg.as_str(), "bg");
+
+        assert_eq!(VibeMode::from_db_str("SFX"), VibeMode::Sfx);
+        assert_eq!(VibeMode::from_db_str(" foley "), VibeMode::Foley);
+        assert_eq!(VibeMode::from_db_str("bg"), VibeMode::Bg);
+        assert_eq!(VibeMode::from_db_str("unknown"), VibeMode::Sfx);
+
+        let project_item = ProjectHistoryItem {
+            id: "a1b2c3d4e5f6".to_string(),
+            source_key: "yt:dQw4w9WgXcQ".to_string(),
+            source_kind: ProjectSourceKind::Youtube,
+            title: "Sword Fight Reference".to_string(),
+            cue_count: 10,
+            completed_cue_count: 3,
+            created_at: 1_764_678_000,
+            last_opened_at: 1_764_679_000,
+            files_available: true,
+        };
+        let proj_json = serde_json::to_string(&project_item).expect("serialize project history");
+        assert!(proj_json.contains("\"source_kind\":\"youtube\""));
+        let proj_decoded: ProjectHistoryItem =
+            serde_json::from_str(&proj_json).expect("deserialize project history");
+        assert_eq!(proj_decoded, project_item);
+
+        let vibe_entry = VibeHistoryEntry {
+            id: 42,
+            mode: VibeMode::Foley,
+            prompt: "langkah kaki di kerikil".to_string(),
+            layers: VibeLayers {
+                transient: vec!["gravel shoe crunch".to_string()],
+                body: vec!["footstep gravel walk".to_string()],
+                low_end: vec!["heavy boot step".to_string()],
+            },
+            created_at: 1_764_679_500,
+        };
+        let vibe_json = serde_json::to_string(&vibe_entry).expect("serialize vibe history");
+        assert!(vibe_json.contains("\"mode\":\"foley\""));
+        let vibe_decoded: VibeHistoryEntry =
+            serde_json::from_str(&vibe_json).expect("deserialize vibe history");
+        assert_eq!(vibe_decoded, vibe_entry);
     }
 }

@@ -632,6 +632,38 @@ pub fn artifacts_exist_on_disk(video_pt: &str, ref_wav: &str, ai_mp3: &str) -> b
     Path::new(video_pt).is_file() && Path::new(ref_wav).is_file() && Path::new(ai_mp3).is_file()
 }
 
+pub fn remove_project_dir(app_data_dir: &Path, project_id: &str) -> Result<(), String> {
+    let trimmed = project_id.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("Invalid project directory identifier.".to_string());
+    }
+
+    let projects_root = app_data_dir.join("projects");
+    let target = projects_root.join(trimmed);
+    if !target.exists() {
+        return Ok(());
+    }
+
+    let canonical_root = fs::canonicalize(&projects_root)
+        .map_err(|err| format!("Failed to resolve projects directory: {err}"))?;
+    let canonical_target = fs::canonicalize(&target)
+        .map_err(|err| format!("Failed to resolve project directory: {err}"))?;
+
+    if !canonical_target.starts_with(&canonical_root) || canonical_target == canonical_root {
+        return Err("Refusing to delete directory outside SpotSheet projects folder.".to_string());
+    }
+
+    fs::remove_dir_all(&canonical_target)
+        .map_err(|err| format!("Failed to remove project media directory: {err}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,6 +758,29 @@ mod tests {
 
         let _ = fs::remove_file(&generated_mov);
         let _ = fs::remove_file(&external_mov);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn remove_project_dir_deletes_valid_dir_and_rejects_traversal() {
+        let base = std::env::temp_dir().join("spotsheet_test_remove_dir");
+        let _ = fs::remove_dir_all(&base);
+        let project_dir = base.join("projects").join("proj_123");
+        fs::create_dir_all(&project_dir).expect("create project dir");
+        fs::write(project_dir.join("video_PT.mov"), b"mov").expect("write dummy mov");
+
+        remove_project_dir(&base, "proj_123").expect("delete valid project dir");
+        assert!(!project_dir.exists());
+
+        // Succeeds cleanly when already absent
+        remove_project_dir(&base, "proj_123").expect("idempotent delete");
+
+        // Rejects path traversal / invalid IDs
+        assert!(remove_project_dir(&base, "").is_err());
+        assert!(remove_project_dir(&base, "../outside").is_err());
+        assert!(remove_project_dir(&base, "a/b").is_err());
+        assert!(remove_project_dir(&base, "a\\b").is_err());
+
         let _ = fs::remove_dir_all(&base);
     }
 }
