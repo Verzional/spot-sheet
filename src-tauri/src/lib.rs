@@ -90,7 +90,6 @@ pub fn run() {
         )
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(move |app| {
@@ -115,6 +114,7 @@ pub fn run() {
             commands::ai::save_gemini_model,
             commands::ai::list_gemini_models,
             commands::ai::translate_vibe,
+            commands::ai::load_vibe_image,
             commands::ai::list_vibe_history,
             commands::ai::delete_vibe_history_entry,
             commands::ai::clear_vibe_history,

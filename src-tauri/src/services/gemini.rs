@@ -7,50 +7,63 @@ use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::models::{Cue, CueCategory, CueLayers, GeminiModelOption, VibeLayers, VibeMode};
+use crate::models::{
+    Cue, CueCategory, CueLayers, GeminiModelOption, VibeImageInput, VibeLayers, VibeResult,
+};
 
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 const GEMINI_MODELS_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 const REQUEST_TIMEOUT_SECS: u64 = 30;
 const SPOTTING_TIMEOUT_SECS: u64 = 60;
 const MAX_INLINE_AUDIO_BYTES: usize = 14 * 1024 * 1024;
+const MAX_INLINE_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
-pub fn build_vibe_system_prompt(mode: VibeMode) -> &'static str {
-    match mode {
-        VibeMode::Sfx => r#"You are a supervising sound designer translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud SFX search queries using Universal Category System (UCS) conventions.
+pub fn build_vibe_system_prompt() -> &'static str {
+    r#"You are a supervising sound designer translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud search queries across all three sound passes (SFX, Foley, and BG / Ambience) using Universal Category System (UCS) conventions.
 
-Decompose the requested SFX into three acoustic layers:
-1. transient: sharp attack, impact, click, snap, hit, or onset textures.
-2. body: main resonant material, texture, friction, mechanical movement, or mid-range character.
-3. low_end: sub-bass weight, rumble, thud, boom, or deep resonance.
-
-Rules:
-- Return 3 to 4 search queries per layer.
-- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "metal door slam", "iron hinge scrape", "deep sub thud").
-- Do not include Indonesian words, punctuation, numbering, or explanations."#,
-        VibeMode::Foley => r#"You are a supervising foley artist translating rough English, Indonesian, or onomatopoeia sound descriptions into Soundly Cloud Foley search queries using Universal Category System (UCS) conventions.
-
-Decompose the requested foley performance into three layers:
-1. transient: contact and attack detail (footstep heel/toe, grab, tap, latch, snap, hand impact).
-2. body: core surface and material texture (cloth rub, leather creak, wood floor, prop handling).
-3. low_end: movement and tail weight (body shift, cloth rustle tail, step weight, breath/effort).
+Decompose the scene or sound idea into all three passes, each with three layers:
+1. sfx (hard sound effects, impacts, mechanicals, vehicles, explosions, weapons, whooshes, UI/sci-fi hits):
+   - transient: sharp attack, impact, click, snap, hit, or onset textures.
+   - body: main resonant material, texture, friction, mechanical movement, or mid-range character.
+   - low_end: sub-bass weight, rumble, thud, boom, or deep resonance.
+2. foley (footsteps, cloth movement, prop handling, grabs, rustles, human effort):
+   - transient: contact and attack detail (footstep heel/toe, grab, tap, latch, snap, hand impact).
+   - body: core surface and material texture (cloth rub, leather creak, wood floor, prop handling).
+   - low_end: movement and tail weight (body shift, cloth rustle tail, step weight, breath/effort).
+3. bg (room tones, atmospheres, weather beds, walla, electrical hums/drones — NEVER invent sharp hits or impacts):
+   - transient: airy high-frequency detail, sparse environmental accents, wind wisps, light drips, distant birds/insects.
+   - body: main environment bed, room tone, interior/exterior wash, rain/weather bed, distant traffic or crowd walla.
+   - low_end: low room pressure, distant urban rumble, electrical hum, HVAC/air drone.
 
 Rules:
-- Return 3 to 4 search queries per layer.
-- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "leather shoe step", "heavy cloth rub", "body fall thud").
-- Do not include Indonesian words, punctuation, numbering, or explanations."#,
-        VibeMode::Bg => r#"You are a supervising background and ambience editor translating rough English, Indonesian, or onomatopoeia atmosphere descriptions into Soundly Cloud BG / Ambience search queries using Universal Category System (UCS) conventions.
+- Populate all three passes (`sfx`, `foley`, `bg`). Return 2 to 3 search queries per layer.
+- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "metal door slam", "leather shoe step", "rain city street", "hvac room drone").
+- Do not include Indonesian words, punctuation, numbering, or explanations."#
+}
 
-Decompose the requested environment or room tone into three atmospheric layers (NEVER invent or hallucinate sharp hits or impacts):
-1. transient: airy high-frequency detail, sparse environmental accents, wind wisps, light drips, distant birds/insects.
-2. body: main environment bed, room tone, interior/exterior wash, rain/weather bed, distant traffic or crowd walla.
-3. low_end: low room pressure, distant urban rumble, electrical hum, HVAC/air drone.
+pub fn build_picture_vibe_system_prompt() -> &'static str {
+    r#"You are a supervising sound designer analyzing a reference image (with an optional text focus hint) to generate Soundly Cloud search queries across all three sound passes (SFX, Foley, and BG / Ambience) using Universal Category System (UCS) conventions.
+
+Infer every audible layer implied by the scene, objects, character actions, materials, and environment into all three passes, each with three layers:
+1. sfx (hard sound effects, impacts, mechanicals, vehicles, weapons, machinery, energy):
+   - transient: sharp attack, impact, click, snap, hit, or onset textures.
+   - body: main resonant material, texture, friction, mechanical movement, or mid-range character.
+   - low_end: sub-bass weight, rumble, thud, boom, or deep resonance.
+2. foley (character interactions, surfaces, props, clothing, footsteps, handling):
+   - transient: contact and attack detail (footstep heel/toe, grab, tap, latch, snap, hand impact).
+   - body: core surface and material texture (cloth rub, leather creak, wood floor, prop handling).
+   - low_end: movement and tail weight (body shift, cloth rustle tail, step weight, breath/effort).
+3. bg (acoustic environment, weather, space, room tone, distant background beds — NEVER invent sharp hits or impacts):
+   - transient: airy high-frequency detail, sparse environmental accents, wind wisps, light drips, distant birds/insects.
+   - body: main environment bed, room tone, interior/exterior wash, rain/weather bed, distant traffic or crowd walla.
+   - low_end: low room pressure, distant urban rumble, electrical hum, HVAC/air drone.
+
+Also return scene_label: a concise 3 to 5 word plain English label summarizing what is in the picture (for example: "rainy neon city alley").
 
 Rules:
-- Return 3 to 4 search queries per layer.
-- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "wind leaves rustle", "rain city street", "hvac room drone").
-- Do not include Indonesian words, punctuation, numbering, or explanations."#,
-    }
+- Populate all three passes (`sfx`, `foley`, `bg`). Return 2 to 3 search queries per layer.
+- Every query MUST be 2 to 3 lowercase English words following "object + action/material" style (for example: "metal door slam", "leather shoe step", "rain city street", "hvac room drone").
+- Do not include punctuation, numbering, or explanations."#
 }
 
 #[derive(Debug, Deserialize)]
@@ -200,58 +213,182 @@ pub fn map_gemini_http_error(status: StatusCode, body: &str) -> String {
     }
 }
 
-pub fn parse_vibe_response_body(body: &str) -> Result<VibeLayers, String> {
-    let raw_json = extract_candidate_text(body)?;
-    let parsed: VibeLayers = serde_json::from_str(&raw_json)
-        .map_err(|err| format!("Failed to parse Gemini vibe JSON: {err}"))?;
-
-    let layers = VibeLayers {
-        transient: sanitize_pill_list(parsed.transient),
-        body: sanitize_pill_list(parsed.body),
-        low_end: sanitize_pill_list(parsed.low_end),
-    };
-
-    if layers.transient.is_empty() && layers.body.is_empty() && layers.low_end.is_empty() {
-        return Err("Gemini returned no Soundly queries for that description.".to_string());
-    }
-
-    Ok(layers)
+#[derive(Debug, Default, Deserialize)]
+struct RawVibeLayers {
+    #[serde(default)]
+    transient: Vec<String>,
+    #[serde(default)]
+    body: Vec<String>,
+    #[serde(default)]
+    low_end: Vec<String>,
 }
 
-fn vibe_request_payload(prompt: &str, mode: VibeMode) -> Value {
+#[derive(Debug, Deserialize)]
+struct RawVibeResponse {
+    scene_label: Option<String>,
+    #[serde(default)]
+    sfx: RawVibeLayers,
+    #[serde(default)]
+    foley: RawVibeLayers,
+    #[serde(default)]
+    bg: RawVibeLayers,
+}
+
+fn sanitize_vibe_layers(raw: RawVibeLayers) -> VibeLayers {
+    VibeLayers {
+        transient: sanitize_pill_list(raw.transient),
+        body: sanitize_pill_list(raw.body),
+        low_end: sanitize_pill_list(raw.low_end),
+    }
+}
+
+pub fn validate_vibe_image(image: &VibeImageInput) -> Result<(&'static str, &str), String> {
+    let normalized_mime = match image.mime_type.trim().to_ascii_lowercase().as_str() {
+        "image/png" => "image/png",
+        "image/jpeg" | "image/jpg" => "image/jpeg",
+        "image/webp" => "image/webp",
+        _ => return Err("Unsupported image format. Use PNG, JPEG, or WebP.".to_string()),
+    };
+
+    let data = image.data_base64.trim();
+    if data.is_empty() {
+        return Err("Attached picture is empty.".to_string());
+    }
+    if (data.len() / 4) * 3 > MAX_INLINE_IMAGE_BYTES + 3 {
+        return Err("Attached picture is too large. Choose a smaller image.".to_string());
+    }
+
+    let decoded = BASE64_STANDARD
+        .decode(data)
+        .map_err(|_| "Invalid picture data. Try attaching the image again.".to_string())?;
+    if decoded.is_empty() {
+        return Err("Attached picture is empty.".to_string());
+    }
+    if decoded.len() > MAX_INLINE_IMAGE_BYTES {
+        return Err("Attached picture is too large. Choose a smaller image.".to_string());
+    }
+
+    Ok((normalized_mime, data))
+}
+
+pub fn parse_vibe_response_with_label(body: &str) -> Result<(VibeResult, Option<String>), String> {
+    let raw_json = extract_candidate_text(body)?;
+    let parsed: RawVibeResponse = serde_json::from_str(&raw_json)
+        .map_err(|err| format!("Failed to parse Gemini vibe JSON: {err}"))?;
+
+    let results = VibeResult {
+        sfx: sanitize_vibe_layers(parsed.sfx),
+        foley: sanitize_vibe_layers(parsed.foley),
+        bg: sanitize_vibe_layers(parsed.bg),
+    };
+
+    if results.is_empty() {
+        return Err("Gemini returned no Soundly queries for that input.".to_string());
+    }
+
+    let scene_label = parsed
+        .scene_label
+        .map(|label| label.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|label| !label.is_empty());
+
+    Ok((results, scene_label))
+}
+
+#[cfg(test)]
+pub fn parse_vibe_response_body(body: &str) -> Result<VibeResult, String> {
+    parse_vibe_response_with_label(body).map(|(results, _)| results)
+}
+
+fn vibe_layers_schema() -> Value {
     json!({
-        "systemInstruction": {
-            "parts": [{ "text": build_vibe_system_prompt(mode) }]
-        },
-        "contents": [
-            {
-                "role": "user",
-                "parts": [{ "text": prompt }]
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.3,
-            "responseMimeType": "application/json",
-            "responseSchema": {
-                "type": "OBJECT",
-                "required": ["transient", "body", "low_end"],
-                "properties": {
-                    "transient": {
-                        "type": "ARRAY",
-                        "items": { "type": "STRING" }
-                    },
-                    "body": {
-                        "type": "ARRAY",
-                        "items": { "type": "STRING" }
-                    },
-                    "low_end": {
-                        "type": "ARRAY",
-                        "items": { "type": "STRING" }
-                    }
-                }
+        "type": "OBJECT",
+        "required": ["transient", "body", "low_end"],
+        "properties": {
+            "transient": {
+                "type": "ARRAY",
+                "items": { "type": "STRING" }
+            },
+            "body": {
+                "type": "ARRAY",
+                "items": { "type": "STRING" }
+            },
+            "low_end": {
+                "type": "ARRAY",
+                "items": { "type": "STRING" }
             }
         }
     })
+}
+
+fn vibe_request_payload(prompt: &str, image: Option<(&str, &str)>) -> Value {
+    let pass_schema = vibe_layers_schema();
+    match image {
+        Some((mime_type, data_base64)) => {
+            let user_text = if prompt.is_empty() {
+                "Generate Soundly search tags for this picture.".to_string()
+            } else {
+                format!("Focus on: {prompt}")
+            };
+
+            json!({
+                "systemInstruction": {
+                    "parts": [{ "text": build_picture_vibe_system_prompt() }]
+                },
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "inlineData": {
+                                    "mimeType": mime_type,
+                                    "data": data_base64
+                                }
+                            },
+                            { "text": user_text }
+                        ]
+                    }
+                ],
+                "generationConfig": {
+                    "temperature": 0.3,
+                    "responseMimeType": "application/json",
+                    "responseSchema": {
+                        "type": "OBJECT",
+                        "required": ["scene_label", "sfx", "foley", "bg"],
+                        "properties": {
+                            "scene_label": { "type": "STRING" },
+                            "sfx": pass_schema,
+                            "foley": pass_schema,
+                            "bg": pass_schema
+                        }
+                    }
+                }
+            })
+        }
+        None => json!({
+            "systemInstruction": {
+                "parts": [{ "text": build_vibe_system_prompt() }]
+            },
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [{ "text": prompt }]
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.3,
+                "responseMimeType": "application/json",
+                "responseSchema": {
+                    "type": "OBJECT",
+                    "required": ["sfx", "foley", "bg"],
+                    "properties": {
+                        "sfx": pass_schema,
+                        "foley": pass_schema,
+                        "bg": pass_schema
+                    }
+                }
+            }
+        }),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -466,16 +603,21 @@ pub async fn translate_vibe(
     api_key: &str,
     model_id: &str,
     prompt: &str,
-    mode: VibeMode,
-) -> Result<VibeLayers, String> {
+    image: Option<&VibeImageInput>,
+) -> Result<(VibeResult, Option<String>), String> {
     let trimmed_prompt = prompt.trim();
-    if trimmed_prompt.is_empty() {
-        return Err("Describe a sound before searching.".to_string());
+    let validated_image = match image {
+        Some(img) => Some(validate_vibe_image(img)?),
+        None => None,
+    };
+
+    if trimmed_prompt.is_empty() && validated_image.is_none() {
+        return Err("Describe a sound or attach a picture first.".to_string());
     }
 
-    let payload = vibe_request_payload(trimmed_prompt, mode);
+    let payload = vibe_request_payload(trimmed_prompt, validated_image);
     let body = post_gemini_json(api_key, model_id, REQUEST_TIMEOUT_SECS, &payload).await?;
-    parse_vibe_response_body(&body)
+    parse_vibe_response_with_label(&body)
 }
 
 pub fn parse_spotting_response_body(body: &str) -> Result<Vec<Cue>, String> {
@@ -642,16 +784,18 @@ mod tests {
             "candidates": [{
                 "content": {
                     "parts": [{
-                        "text": "{\"transient\":[\"Metal Door Slam\",\"metal  door slam\",\"  \"],\"body\":[\"Iron Hinge Scrape\"],\"low_end\":[\"Deep Sub Thud\"]}"
+                        "text": "{\"sfx\":{\"transient\":[\"Metal Door Slam\",\"metal  door slam\",\"  \"],\"body\":[\"Iron Hinge Scrape\"],\"low_end\":[\"Deep Sub Thud\"]},\"foley\":{\"transient\":[\"Glove Grab\"],\"body\":[\"Cloth Rub\"],\"low_end\":[]},\"bg\":{\"transient\":[],\"body\":[\"Room Tone Hum\"],\"low_end\":[]}}"
                     }]
                 }
             }]
         }"#;
 
         let parsed = parse_vibe_response_body(body).expect("parse valid vibe payload");
-        assert_eq!(parsed.transient, vec!["metal door slam"]);
-        assert_eq!(parsed.body, vec!["iron hinge scrape"]);
-        assert_eq!(parsed.low_end, vec!["deep sub thud"]);
+        assert_eq!(parsed.sfx.transient, vec!["metal door slam"]);
+        assert_eq!(parsed.sfx.body, vec!["iron hinge scrape"]);
+        assert_eq!(parsed.sfx.low_end, vec!["deep sub thud"]);
+        assert_eq!(parsed.foley.transient, vec!["glove grab"]);
+        assert_eq!(parsed.bg.body, vec!["room tone hum"]);
     }
 
     #[test]
@@ -960,17 +1104,63 @@ mod tests {
     }
 
     #[test]
-    fn build_vibe_prompt_returns_mode_specific_layer_instructions() {
-        let sfx = build_vibe_system_prompt(VibeMode::Sfx);
-        let foley = build_vibe_system_prompt(VibeMode::Foley);
-        let bg = build_vibe_system_prompt(VibeMode::Bg);
+    fn build_vibe_prompt_covers_all_three_passes_and_bg_guardrails() {
+        let prompt = build_vibe_system_prompt();
+        assert!(prompt.contains("1. sfx") && prompt.contains("2. foley") && prompt.contains("3. bg"));
+        assert!(prompt.contains("footstep heel/toe") && prompt.contains("cloth rub"));
+        assert!(prompt.contains("room tone") && prompt.contains("HVAC") && prompt.contains("NEVER invent sharp hits or impacts"));
+    }
 
-        assert_ne!(sfx, foley);
-        assert_ne!(sfx, bg);
-        assert_ne!(foley, bg);
+    #[test]
+    fn picture_vibe_validation_payload_and_response_label_work() {
+        let valid = VibeImageInput {
+            mime_type: "image/jpg".to_string(),
+            data_base64: BASE64_STANDARD.encode(b"fake-jpeg-bytes"),
+        };
+        let (mime, _) = validate_vibe_image(&valid).expect("valid jpg");
+        assert_eq!(mime, "image/jpeg");
 
-        assert!(sfx.contains("sharp attack") && sfx.contains("sub-bass weight"));
-        assert!(foley.contains("footstep heel/toe") && foley.contains("cloth rub") && foley.contains("movement and tail weight"));
-        assert!(bg.contains("room tone") && bg.contains("HVAC") && bg.contains("NEVER invent or hallucinate sharp hits"));
+        let bad_mime = VibeImageInput {
+            mime_type: "image/gif".to_string(),
+            data_base64: BASE64_STANDARD.encode(b"gif"),
+        };
+        assert!(validate_vibe_image(&bad_mime).is_err());
+
+        let empty_img = VibeImageInput {
+            mime_type: "image/png".to_string(),
+            data_base64: "   ".to_string(),
+        };
+        assert!(validate_vibe_image(&empty_img).is_err());
+
+        let payload = vibe_request_payload("", Some((mime, &valid.data_base64)));
+        let parts = payload["contents"][0]["parts"]
+            .as_array()
+            .expect("multimodal parts");
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0]["inlineData"]["mimeType"], "image/jpeg");
+        assert_eq!(
+            parts[1]["text"],
+            "Generate Soundly search tags for this picture."
+        );
+        assert_eq!(
+            payload["generationConfig"]["responseSchema"]["required"],
+            json!(["scene_label", "sfx", "foley", "bg"])
+        );
+
+        let body = r#"{
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": "{\"scene_label\":\"  Rainy   alley neon sign \",\"sfx\":{\"transient\":[\"Water Splash Hit\"],\"body\":[\"Electric Neon Buzz\"],\"low_end\":[\"Distant Thunder Rumble\"]},\"foley\":{\"transient\":[\"Wet Shoe Step\"],\"body\":[\"Raincoat Cloth Rub\"],\"low_end\":[\"Heavy Puddle Walk\"]},\"bg\":{\"transient\":[\"Rain Drop Drip\"],\"body\":[\"Rain City Street\"],\"low_end\":[\"Neon Hum Drone\"]}}"
+                    }]
+                }
+            }]
+        }"#;
+        let (results, label) = parse_vibe_response_with_label(body).expect("parse labeled vibe");
+        assert_eq!(label.as_deref(), Some("Rainy alley neon sign"));
+        assert_eq!(results.sfx.transient, vec!["water splash hit"]);
+        assert_eq!(results.foley.body, vec!["raincoat cloth rub"]);
+        assert_eq!(results.bg.low_end, vec!["neon hum drone"]);
+        assert_eq!(parse_vibe_response_body(body).expect("wrapper parses"), results);
     }
 }

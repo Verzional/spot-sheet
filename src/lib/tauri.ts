@@ -1,4 +1,3 @@
-import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { getVersion } from "@tauri-apps/api/app";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -10,21 +9,18 @@ import {
   DEFAULT_GEMINI_MODEL,
   type AppUpdateInfo,
   type GeminiModelOption,
+  type LoadedVibeImage,
   type PrepProgress,
   type ProjectData,
   type ProjectHistoryItem,
   type SoundlyDispatchResult,
   type UpdateDownloadProgress,
   type VibeHistoryEntry,
-  type VibeLayers,
-  type VibeMode,
+  type VibeImageInput,
+  type VibeResult,
 } from "@/types/cue";
 
 let pendingUpdate: Update | null = null;
-
-// Minimal 1x1 transparent PNG data URI so native OLE/OS drag never fails due to missing icon paths.
-const DRAG_PREVIEW_PNG_DATA_URI =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 export interface FileDropHandlers {
   onHoverChange?: (hovering: boolean) => void;
@@ -48,13 +44,22 @@ export async function sendToSoundly(
   return invoke<SoundlyDispatchResult>("send_to_soundly", { query });
 }
 
+export async function loadVibeImage(
+  filePath: string,
+): Promise<LoadedVibeImage> {
+  if (!isTauriRuntime()) {
+    throw new Error("Only available in the desktop app.");
+  }
+  return invoke<LoadedVibeImage>("load_vibe_image", { filePath });
+}
+
 export async function translateVibe(
   prompt: string,
-  mode?: VibeMode,
-): Promise<VibeLayers> {
-  return invoke<VibeLayers>("translate_vibe", {
+  image?: VibeImageInput | null,
+): Promise<VibeResult> {
+  return invoke<VibeResult>("translate_vibe", {
     prompt,
-    mode: mode ?? null,
+    image: image ?? null,
   });
 }
 
@@ -189,17 +194,6 @@ export async function hideMainWindow(): Promise<void> {
     return;
   }
   await getCurrentWindow().hide();
-}
-
-export async function startNativeFileDrag(filePaths: string[]): Promise<void> {
-  if (!isTauriRuntime() || filePaths.length === 0) {
-    return;
-  }
-  await startDrag({
-    item: filePaths,
-    icon: DRAG_PREVIEW_PNG_DATA_URI,
-    mode: "copy",
-  });
 }
 
 export async function onFileDrop(

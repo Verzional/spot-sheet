@@ -16,6 +16,7 @@ import {
   getLatestProject,
   hideMainWindow,
   installPendingAppUpdate,
+  onFileDrop,
   saveApiKey,
   saveGeminiModel,
   sendToSoundly,
@@ -32,6 +33,9 @@ import {
 } from "@/types/cue";
 import "./App.css";
 
+const SUPPORTED_IMAGE_RE = /\.(png|jpe?g|webp)$/i;
+const SUPPORTED_MEDIA_RE = /\.(mp4|mov|mkv|webm|m4v|avi|wav|mp3|m4a|flac|ogg|aac)$/i;
+
 function App(): JSX.Element {
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
@@ -42,6 +46,15 @@ function App(): JSX.Element {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [fileDropHover, setFileDropHover] = useState(false);
+  const [droppedImage, setDroppedImage] = useState<{
+    path: string;
+    nonce: number;
+  } | null>(null);
+  const [droppedMedia, setDroppedMedia] = useState<{
+    path: string;
+    nonce: number;
+  } | null>(null);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [playTrigger, setPlayTrigger] = useState(0);
@@ -146,6 +159,50 @@ function App(): JSX.Element {
       active = false;
     };
   }, [applyProject, showToast]);
+
+  useEffect(() => {
+    let mounted = true;
+    let unlisten: (() => void) | null = null;
+
+    void onFileDrop({
+      onHoverChange: (hovering) => {
+        if (mounted) {
+          setFileDropHover(hovering);
+        }
+      },
+      onDrop: (paths) => {
+        if (!mounted || paths.length === 0) {
+          return;
+        }
+        const imagePath = paths.find((candidate) =>
+          SUPPORTED_IMAGE_RE.test(candidate),
+        );
+        if (imagePath) {
+          setDroppedImage({ path: imagePath, nonce: Date.now() });
+          return;
+        }
+        const mediaPath = paths.find((candidate) =>
+          SUPPORTED_MEDIA_RE.test(candidate),
+        );
+        if (mediaPath) {
+          setDroppedMedia({ path: mediaPath, nonce: Date.now() });
+          return;
+        }
+        showToast("Drop a video, audio, or image file.", "error");
+      },
+    }).then((fn) => {
+      if (mounted) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unlisten?.();
+    };
+  }, [showToast]);
 
   const activeCue: Cue | null = useMemo(() => {
     if (!project || !activeCueId) {
@@ -390,12 +447,17 @@ function App(): JSX.Element {
       <main className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-3 pt-2.5">
         <VibeSearchBar
           restoredVibe={restoredVibe}
+          droppedImage={droppedImage}
+          dropHover={fileDropHover}
+          pasteBlocked={settingsOpen || historyOpen}
           onSelectQuery={handleDispatchSoundly}
           onNotify={showToast}
         />
 
         <MediaPrepCard
           project={project}
+          droppedMedia={droppedMedia}
+          dropHover={fileDropHover}
           onProjectReady={applyProject}
           onNotify={showToast}
         />

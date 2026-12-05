@@ -32,38 +32,49 @@ pub struct Cue {
     pub completed: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum VibeMode {
-    #[default]
-    Sfx,
-    Foley,
-    Bg,
-}
-
-impl VibeMode {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Sfx => "sfx",
-            Self::Foley => "foley",
-            Self::Bg => "bg",
-        }
-    }
-
-    pub fn from_db_str(raw: &str) -> Self {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "foley" => Self::Foley,
-            "bg" => Self::Bg,
-            _ => Self::Sfx,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct VibeLayers {
+    #[serde(default)]
     pub transient: Vec<String>,
+    #[serde(default)]
     pub body: Vec<String>,
+    #[serde(default)]
     pub low_end: Vec<String>,
+}
+
+impl VibeLayers {
+    pub fn is_empty(&self) -> bool {
+        self.transient.is_empty() && self.body.is_empty() && self.low_end.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct VibeResult {
+    #[serde(default)]
+    pub sfx: VibeLayers,
+    #[serde(default)]
+    pub foley: VibeLayers,
+    #[serde(default)]
+    pub bg: VibeLayers,
+}
+
+impl VibeResult {
+    pub fn is_empty(&self) -> bool {
+        self.sfx.is_empty() && self.foley.is_empty() && self.bg.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VibeImageInput {
+    pub mime_type: String,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LoadedVibeImage {
+    pub name: String,
+    pub mime_type: String,
+    pub data_base64: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -101,9 +112,8 @@ pub struct ProjectHistoryItem {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VibeHistoryEntry {
     pub id: i64,
-    pub mode: VibeMode,
     pub prompt: String,
-    pub layers: VibeLayers,
+    pub results: VibeResult,
     pub created_at: i64,
 }
 
@@ -277,32 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn vibe_mode_defaults_to_sfx_and_round_trips_snake_case() {
-        assert_eq!(VibeMode::default(), VibeMode::Sfx);
-
-        for (variant, expected_json) in [
-            (VibeMode::Sfx, "\"sfx\""),
-            (VibeMode::Foley, "\"foley\""),
-            (VibeMode::Bg, "\"bg\""),
-        ] {
-            let encoded = serde_json::to_string(&variant).expect("serialize vibe mode");
-            assert_eq!(encoded, expected_json);
-            let decoded: VibeMode = serde_json::from_str(&encoded).expect("deserialize vibe mode");
-            assert_eq!(decoded, variant);
-        }
-    }
-
-    #[test]
-    fn history_dtos_and_vibe_mode_db_helpers_round_trip() {
-        assert_eq!(VibeMode::Sfx.as_str(), "sfx");
-        assert_eq!(VibeMode::Foley.as_str(), "foley");
-        assert_eq!(VibeMode::Bg.as_str(), "bg");
-
-        assert_eq!(VibeMode::from_db_str("SFX"), VibeMode::Sfx);
-        assert_eq!(VibeMode::from_db_str(" foley "), VibeMode::Foley);
-        assert_eq!(VibeMode::from_db_str("bg"), VibeMode::Bg);
-        assert_eq!(VibeMode::from_db_str("unknown"), VibeMode::Sfx);
-
+    fn history_dtos_and_vibe_result_round_trip() {
         let project_item = ProjectHistoryItem {
             id: "a1b2c3d4e5f6".to_string(),
             source_key: "yt:dQw4w9WgXcQ".to_string(),
@@ -322,17 +307,31 @@ mod tests {
 
         let vibe_entry = VibeHistoryEntry {
             id: 42,
-            mode: VibeMode::Foley,
             prompt: "langkah kaki di kerikil".to_string(),
-            layers: VibeLayers {
-                transient: vec!["gravel shoe crunch".to_string()],
-                body: vec!["footstep gravel walk".to_string()],
-                low_end: vec!["heavy boot step".to_string()],
+            results: VibeResult {
+                sfx: VibeLayers {
+                    transient: vec!["stone impact hit".to_string()],
+                    body: vec!["rock debris scatter".to_string()],
+                    low_end: vec!["deep earth thud".to_string()],
+                },
+                foley: VibeLayers {
+                    transient: vec!["gravel shoe crunch".to_string()],
+                    body: vec!["footstep gravel walk".to_string()],
+                    low_end: vec!["heavy boot step".to_string()],
+                },
+                bg: VibeLayers {
+                    transient: vec!["light wind wisps".to_string()],
+                    body: vec!["open outdoor air".to_string()],
+                    low_end: vec!["distant canyon hum".to_string()],
+                },
             },
             created_at: 1_764_679_500,
         };
+        assert!(!vibe_entry.results.is_empty());
+        assert!(VibeResult::default().is_empty());
+
         let vibe_json = serde_json::to_string(&vibe_entry).expect("serialize vibe history");
-        assert!(vibe_json.contains("\"mode\":\"foley\""));
+        assert!(vibe_json.contains("\"foley\""));
         let vibe_decoded: VibeHistoryEntry =
             serde_json::from_str(&vibe_json).expect("deserialize vibe history");
         assert_eq!(vibe_decoded, vibe_entry);

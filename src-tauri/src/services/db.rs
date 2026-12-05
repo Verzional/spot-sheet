@@ -3,11 +3,12 @@ use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::models::{Cue, ProjectData, VibeHistoryEntry, VibeLayers, VibeMode};
+use crate::models::{Cue, ProjectData, VibeHistoryEntry, VibeLayers, VibeResult};
 
 pub const SETTING_GEMINI_API_KEY: &str = "gemini_api_key";
 pub const SETTING_GEMINI_MODEL: &str = "gemini_model";
 pub const MAX_VIBE_HISTORY_ENTRIES: usize = 50;
+const VIBE_MODE_ALL: &str = "all";
 
 const SCHEMA_SQL: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -249,9 +250,8 @@ impl Database {
 
     pub fn record_vibe_history(
         &self,
-        mode: VibeMode,
         prompt: &str,
-        layers: &VibeLayers,
+        results: &VibeResult,
         created_at: i64,
     ) -> Result<VibeHistoryEntry, String> {
         let trimmed_prompt = prompt.trim();
@@ -259,9 +259,8 @@ impl Database {
             return Err("Cannot record an empty vibe prompt.".to_string());
         }
         let normalized_prompt = Self::normalize_vibe_prompt(trimmed_prompt);
-        let layers_json = serde_json::to_string(layers)
-            .map_err(|err| format!("Failed to serialize vibe layers: {err}"))?;
-        let mode_str = mode.as_str();
+        let layers_json = serde_json::to_string(results)
+            .map_err(|err| format!("Failed to serialize vibe results: {err}"))?;
 
         let conn = self.lock_conn()?;
         conn.execute(
@@ -271,7 +270,7 @@ impl Database {
                 prompt = excluded.prompt,
                 layers_json = excluded.layers_json,
                 created_at = excluded.created_at",
-            params![mode_str, trimmed_prompt, normalized_prompt, layers_json, created_at],
+            params![VIBE_MODE_ALL, trimmed_prompt, normalized_prompt, layers_json, created_at],
         )
         .map_err(|err| format!("Failed to save vibe search history: {err}"))?;
 
@@ -290,7 +289,7 @@ impl Database {
             "SELECT id, mode, prompt, layers_json, created_at
              FROM vibe_history
              WHERE mode = ?1 AND normalized_prompt = ?2",
-            params![mode_str, normalized_prompt],
+            params![VIBE_MODE_ALL, normalized_prompt],
             row_to_vibe_history,
         )
         .map_err(|err| format!("Failed to reload saved vibe history entry: {err}"))?
@@ -424,20 +423,35 @@ fn row_to_vibe_history(row: &Row<'_>) -> rusqlite::Result<Result<VibeHistoryEntr
     let layers_json: String = row.get(3)?;
     let created_at: i64 = row.get(4)?;
 
-    let layers = match serde_json::from_str::<VibeLayers>(&layers_json) {
-        Ok(parsed) => parsed,
-        Err(err) => {
-            return Ok(Err(format!(
-                "Failed to deserialize vibe layers_json for entry {id}: {err}"
-            )));
-        }
+    let results = match serde_json::from_str::<VibeResult>(&layers_json) {
+        Ok(parsed) if !parsed.is_empty() => parsed,
+        _ => match serde_json::from_str::<VibeLayers>(&layers_json) {
+            Ok(legacy_layers) => match mode_raw.trim().to_ascii_lowercase().as_str() {
+                "foley" => VibeResult {
+                    foley: legacy_layers,
+                    ..Default::default()
+                },
+                "bg" => VibeResult {
+                    bg: legacy_layers,
+                    ..Default::default()
+                },
+                _ => VibeResult {
+                    sfx: legacy_layers,
+                    ..Default::default()
+                },
+            },
+            Err(err) => {
+                return Ok(Err(format!(
+                    "Failed to deserialize vibe layers_json for entry {id}: {err}"
+                )));
+            }
+        },
     };
 
     Ok(Ok(VibeHistoryEntry {
         id,
-        mode: VibeMode::from_db_str(&mode_raw),
         prompt,
-        layers,
+        results,
         created_at,
     }))
 }
@@ -633,38 +647,49 @@ mod tests {
     #[test]
     fn vibe_history_deduplicates_caps_at_50_and_deletes_cleanly() {
         let db = Database::new_in_memory().expect("in-memory db");
-        let base_layers = VibeLayers {
-            transient: vec!["metal door slam".to_string()],
-            body: vec!["iron hinge creak".to_string()],
-            low_end: vec!["deep sub thud".to_string()],
+        let base_results = VibeResult {
+            sfx: VibeLayers {
+                transient: vec!["metal door slam".to_string()],
+                body: vec!["iron hinge creak".to_string()],
+                low_end: vec!["deep sub thud".to_string()],
+            },
+            foley: VibeLayers {
+                transient: vec!["leather glove grab".to_string()],
+                body: vec!["coat cloth rub".to_string()],
+                low_end: vec!["heavy boot step".to_string()],
+            },
+            bg: VibeLayers {
+                transient: vec!["dust air draft".to_string()],
+                body: vec!["warehouse room tone".to_string()],
+                low_end: vec!["distant industrial hum".to_string()],
+            },
         };
-        let updated_layers = VibeLayers {
-            transient: vec!["heavy steel bang".to_string()],
-            body: vec!["rusty iron creak".to_string()],
-            low_end: vec!["sub impact boom".to_string()],
+        let updated_results = VibeResult {
+            sfx: VibeLayers {
+                transient: vec!["heavy steel bang".to_string()],
+                body: vec!["rusty iron creak".to_string()],
+                low_end: vec!["sub impact boom".to_string()],
+            },
+            foley: VibeLayers::default(),
+            bg: VibeLayers::default(),
         };
 
         let first = db
-            .record_vibe_history(VibeMode::Sfx, "  Pintu Besi   Berat ", &base_layers, 100)
+            .record_vibe_history("  Pintu Besi   Berat ", &base_results, 100)
             .expect("record initial");
-        // Same mode + normalized prompt updates in place
+        // Same normalized prompt updates in place
         let deduped = db
-            .record_vibe_history(VibeMode::Sfx, "pintu besi berat", &updated_layers, 200)
-            .expect("deduplicate sfx");
+            .record_vibe_history("pintu besi berat", &updated_results, 200)
+            .expect("deduplicate vibe");
         assert_eq!(deduped.id, first.id);
-        assert_eq!(deduped.layers, updated_layers);
-
-        // Different mode keeps a separate entry
-        db.record_vibe_history(VibeMode::Foley, "pintu besi berat", &base_layers, 250)
-            .expect("record foley");
-        assert_eq!(db.list_vibe_history().expect("list 2").len(), 2);
+        assert_eq!(deduped.results, updated_results);
+        assert_eq!(db.list_vibe_history().expect("list 1").len(), 1);
 
         // Insert 55 distinct entries and verify cap at 50
         for idx in 0..55 {
             db.record_vibe_history(
-                VibeMode::Bg,
                 &format!("ambient room {idx}"),
-                &base_layers,
+                &base_results,
                 1000 + idx as i64,
             )
             .expect("insert bg entry");
@@ -682,5 +707,30 @@ mod tests {
 
         db.clear_vibe_history().expect("clear vibe history");
         assert!(db.list_vibe_history().expect("empty after clear").is_empty());
+    }
+
+    #[test]
+    fn vibe_history_reads_legacy_single_mode_rows() {
+        let conn = Connection::open_in_memory().expect("in-memory sqlite");
+        let db = Database::init(conn).expect("init schema");
+        let legacy_json =
+            r#"{"transient":["rain drop drip"],"body":["rain city street"],"low_end":["hvac room drone"]}"#;
+
+        db.lock_conn()
+            .expect("lock db")
+            .execute(
+                "INSERT INTO vibe_history (mode, prompt, normalized_prompt, layers_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params!["bg", "rainy neon alley", "rainy neon alley", legacy_json, 1_764_679_000],
+            )
+            .expect("insert legacy row");
+
+        let entries = db.list_vibe_history().expect("list legacy vibe history");
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].results.sfx.is_empty());
+        assert!(entries[0].results.foley.is_empty());
+        assert_eq!(entries[0].results.bg.transient, vec!["rain drop drip"]);
+        assert_eq!(entries[0].results.bg.body, vec!["rain city street"]);
+        assert_eq!(entries[0].results.bg.low_end, vec!["hvac room drone"]);
     }
 }

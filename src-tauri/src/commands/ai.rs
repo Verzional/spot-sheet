@@ -1,13 +1,17 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use tauri::{AppHandle, State};
 
 use crate::AppState;
 use crate::models::{
-    GeminiModelOption, PrepStage, ProjectData, VibeHistoryEntry, VibeLayers, VibeMode,
+    GeminiModelOption, LoadedVibeImage, PrepStage, ProjectData, VibeHistoryEntry, VibeImageInput,
+    VibeResult,
 };
 use crate::services::db::{Database, SETTING_GEMINI_API_KEY, SETTING_GEMINI_MODEL};
 use crate::services::{gemini, transcode};
+
+const MAX_LOCAL_IMAGE_FILE_BYTES: u64 = 15 * 1024 * 1024;
 
 fn save_api_key_inner(db: &Database, api_key: &str) -> Result<(), String> {
     let trimmed = api_key.trim();
@@ -100,26 +104,83 @@ pub async fn list_gemini_models(
 }
 
 #[tauri::command]
+pub async fn load_vibe_image(file_path: String) -> Result<LoadedVibeImage, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("Select an image file first.".to_string());
+    }
+
+    let path = PathBuf::from(trimmed);
+    let metadata = tokio::fs::metadata(&path)
+        .await
+        .map_err(|_| "The selected picture could not be found.".to_string())?;
+    if !metadata.is_file() {
+        return Err("The selected picture could not be found.".to_string());
+    }
+    if metadata.len() == 0 {
+        return Err("The selected picture is empty.".to_string());
+    }
+    if metadata.len() > MAX_LOCAL_IMAGE_FILE_BYTES {
+        return Err("Picture is too large (max 15 MB).".to_string());
+    }
+
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let mime_type = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        _ => return Err("Unsupported picture format. Use PNG, JPEG, or WebP.".to_string()),
+    };
+
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|err| format!("Failed to read picture: {err}"))?;
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Picture")
+        .to_string();
+
+    Ok(LoadedVibeImage {
+        name,
+        mime_type: mime_type.to_string(),
+        data_base64: BASE64_STANDARD.encode(&bytes),
+    })
+}
+
+#[tauri::command]
 pub async fn translate_vibe(
     state: State<'_, AppState>,
     prompt: String,
-    mode: Option<VibeMode>,
-) -> Result<VibeLayers, String> {
+    image: Option<VibeImageInput>,
+) -> Result<VibeResult, String> {
     let trimmed = prompt.trim();
-    if trimmed.is_empty() {
-        return Err("Describe a sound before searching.".to_string());
+    if trimmed.is_empty() && image.is_none() {
+        return Err("Describe a sound or attach a picture first.".to_string());
     }
     let api_key = require_api_key(&state.db)?;
     let model = get_selected_model(&state.db)?;
-    let resolved_mode = mode.unwrap_or_default();
-    let layers = gemini::translate_vibe(&api_key, &model, trimmed, resolved_mode).await?;
+    let (results, scene_label) =
+        gemini::translate_vibe(&api_key, &model, trimmed, image.as_ref()).await?;
+
+    let history_prompt = if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else {
+        scene_label.unwrap_or_else(|| "Picture search".to_string())
+    };
     let _ = state.db.record_vibe_history(
-        resolved_mode,
-        trimmed,
-        &layers,
+        &history_prompt,
+        &results,
         transcode::current_unix_timestamp(),
     );
-    Ok(layers)
+    Ok(results)
 }
 
 #[tauri::command]

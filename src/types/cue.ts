@@ -73,9 +73,21 @@ export const DEFAULT_CUE_FILTER: CueFilter = {
   bg: true,
 };
 
-export type VibeMode = "sfx" | "foley" | "bg";
+export type VibePass = "sfx" | "foley" | "bg";
 
-export const DEFAULT_VIBE_MODE: VibeMode = "sfx";
+export type VibeFilter = Record<VibePass, boolean>;
+
+export const DEFAULT_VIBE_FILTER: VibeFilter = {
+  sfx: true,
+  foley: true,
+  bg: true,
+};
+
+export interface VibeResult {
+  sfx: VibeLayers;
+  foley: VibeLayers;
+  bg: VibeLayers;
+}
 
 export type ProjectSourceKind = "youtube" | "local";
 
@@ -93,9 +105,8 @@ export interface ProjectHistoryItem {
 
 export interface VibeHistoryEntry {
   id: number;
-  mode: VibeMode;
   prompt: string;
-  layers: VibeLayers;
+  results: VibeResult;
   created_at: number;
 }
 
@@ -108,4 +119,15 @@ export interface AppUpdateInfo {
 export interface UpdateDownloadProgress {
   downloaded: number;
   total: number | null;
+}
+
+export interface VibeImageInput {
+  mime_type: string;
+  data_base64: string;
+}
+
+export interface LoadedVibeImage {
+  name: string;
+  mime_type: string;
+  data_base64: string;
 }
