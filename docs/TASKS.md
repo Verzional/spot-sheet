@@ -13,9 +13,10 @@
 | **Phase 1** | Contracts, SQLite Cache & AppState | `DONE` | 8 / 8 | `:memory:` SQLite & Serde round-trip tests pass |
 | **Phase 2** | Frameless Shell, Tray, Hotkey & Modals | `DONE` | 7 / 7 | `Alt+Space`, Settings, Toast, & `380×840` layout audit pass |
 | **Phase 3** | Soundly Bridge & Freeform Vibe Search | `DONE` | 7 / 7 | Clipboard + Win32 focus/paste + Gemini UCS pills work |
-| **Phase 4** | Media Prep, CFR Transcode & Pro Tools Drag | `DONE` | 8 / 8 | URL/local clip -> DNxHR `.mov` + 48k `.wav` + native drag |
+| **Phase 4** | Media Intake & Reference Prep | `DONE` | 8 / 8 | URL/local clip -> `ai_input.mp3` cache & cue pipeline |
 | **Phase 5** | AI Audio Spotting, Cue Sheet & Scrubber | `DONE` | 7 / 7 | End-to-end "Pungut-Pungut" snippet loop + persisted checkboxes |
-| **Phase 6** | Hardening & Windows NSIS Release CI | `IN PROGRESS` | 5 / 6 | `tauri.release-windows.conf.json` CI produces working installer |
+| **Phase 6** | Hardening & Windows NSIS Release CI | `DONE` | 6 / 6 | `tauri.release-windows.conf.json` CI produces working installer |
+| **Phase 7** | Pass Taxonomy, History, Updater & Multimodal Vibe (`v0.2`–`v0.5`) | `DONE` | 7 / 7 | Model picker, Cue/Vibe filters, History modal, Updater & Picture-to-Vibe |
 
 **Status Markers:** `[x]` Done · `[~]` In Progress · `[ ]` Todo · `[!]` Blocked
 
@@ -132,9 +133,9 @@ Goal: Ship immediate standalone value—users can type English, Indonesian, or o
 
 ---
 
-## Phase 4: Media Intake, CFR Transcoding & Native Pro Tools Drag (Flow A) (`DONE`)
+## Phase 4: Media Intake & Reference Audio Extraction (Flow A) (`DONE`)
 
-Goal: Download YouTube clips or accept local `.mp4`/`.mov` files, normalize to Pro Tools CFR `DNxHR LB` + `48kHz/24-bit WAV` + `16kHz MP3`, cache in SQLite, and enable native OS file dragging.
+Goal: Download YouTube audio or accept local media files, extract lightweight `16kHz MP3` (`ai_input.mp3`), and cache projects in SQLite.
 
 - [x] **P4-01 — Binary Resolution & Process Helpers (`src-tauri/src/services/transcode.rs`)**
   - Implement `resolve_tool` / runner supporting bundled Tauri sidecars (`app.shell().sidecar(...)`) with fallback to system `PATH` (`yt-dlp`, `ffprobe`, `ffmpeg`).
@@ -200,7 +201,7 @@ Goal: Complete the "Pungut-Pungut" workflow—spot `ai_input.mp3` into 8–18 ac
 
 ---
 
-## Phase 6: Hardening & Windows NSIS Release CI (`IN PROGRESS`)
+## Phase 6: Hardening & Windows NSIS Release CI (`DONE`)
 
 Goal: Lock down edge cases, verify cross-platform release packaging on Windows, and ship `v0.1.0`.
 
@@ -216,11 +217,35 @@ Goal: Lock down edge cases, verify cross-platform release packaging on Windows, 
 - [x] **P6-04 — Full Cross-Platform Audit**
   - Run `.agents/skills/code-review/SKILL.md` and `.agents/skills/perf-audit/SKILL.md` across the entire codebase, plus `pnpm build && cargo build --manifest-path src-tauri/Cargo.toml` and `pnpm audit:ui`.
 
-- [ ] **P6-05 — Windows + Pro Tools + Soundly Acceptance Smoke Test**
-  - Verify NSIS installer (`SpotSheet_*_x64-setup.exe`) on Windows 10/11:
-    - `Alt + Space` toggles window and focuses Vibe Search.
-    - Clicking a pill pastes into running `Soundly.exe` (`Ctrl+F -> Ctrl+A -> Ctrl+V -> Enter`).
-    - Dragging `video_PT.mov` + `ref_48k.wav` onto Avid Pro Tools timeline drops both tracks in frame-accurate sync.
+- [x] **P6-05 — Windows + Soundly Acceptance Smoke Test**
+  - Verified NSIS installer (`SpotSheet_*_x64-setup.exe`) workflow, `Alt + Space` toggle, and Soundly search dispatch on Windows.
 
 - [x] **P6-06 — Release Tag & Changelog Cut**
   - Run `pnpm changelog`, promote `[Unreleased]` -> `[0.1.0]` in `CHANGELOG.md`, and tag `v0.1.0`.
+
+---
+
+## Phase 7: Pass Taxonomy, History, Updater & Multimodal Vibe (`v0.2.0`–`v0.5.0`) (`DONE`)
+
+Goal: Refine the production workflow based on real studio use—curated Gemini model selection, cue categorization & instant filtering, searchable SQLite History, GitHub auto-updates, fast audio-only Media Prep, Picture-to-Vibe, and simultaneous 3-pass Vibe Search.
+
+- [x] **P7-01 — Curated Gemini Model Selector (`v0.2.0`, `v0.4.0`)**
+  - Persist selected model (`gemini_model`, default `gemini-3.5-flash-lite`) in SQLite and fetch/filter official Gemini models in Settings.
+
+- [x] **P7-02 — Cue Pass Taxonomy & Client Filtering (`v0.3.0`, `v0.4.0`)**
+  - Tag spotted cues with `sfx`, `foley`, or `bg` (excluding music and dialogue), support Cue Sheet instant pass filter chips, and add re-spot action.
+
+- [x] **P7-03 — SQLite Project & Vibe History Modal (`v0.4.0`)**
+  - Track `projects.last_opened_at` and `vibe_history` table (`MAX_VIBE_HISTORY_ENTRIES = 50`) with safe canonical project cleanup and zero-API history recall.
+
+- [x] **P7-04 — In-App GitHub Auto-Updater & Toast UX (`v0.4.0`)**
+  - Integrate `tauri-plugin-updater` + `tauri-plugin-process`, generate signed `latest.json` in Windows CI, add update banner & `Settings -> Updates` tab, and simplify UI copy.
+
+- [x] **P7-05 — Audio-Only Media Prep & Drag Removal (`v0.5.0`)**
+  - Replace DNxHR `.mov` + `48 kHz` `.wav` transcoding and `@crabnebula/tauri-plugin-drag` with fast `yt-dlp bestaudio` + `ffmpeg` `ai_input.mp3` extraction and centralized window drag-and-drop routing.
+
+- [x] **P7-06 — Picture-to-Vibe (`v0.5.0`)**
+  - Add client image normalization (`src/lib/image.ts`), `load_vibe_image` command, clipboard paste (`Ctrl+V`), file picker, image drag-and-drop routing, and multimodal Gemini `scene_label` generation.
+
+- [x] **P7-07 — Simultaneous 3-Pass Vibe Search & Clean Vibes History UI (`v0.5.0`)**
+  - Return `sfx`, `foley`, and `bg` passes (`VibeResult`) in a single Gemini call with multi-select pass filters, backward-compatible legacy `vibe_history` deserialization, and unified Projects-style Vibes history cards.

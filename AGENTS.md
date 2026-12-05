@@ -6,7 +6,7 @@ Welcome to **SpotSheet** (`com.verzional.spot-sheet`). This file specifies repos
 
 ## 1. Project Overview & Tech Stack
 
-**SpotSheet** is an always-on-top Tauri v2 desktop companion utility for sound designers working alongside Avid Pro Tools and Soundly Cloud—accelerating YouTube/local clip CFR normalization, Gemini 3.5 Flash Lite audio spotting, EN/ID-to-UCS vibe translation, and Win32 Soundly search automation.
+**SpotSheet** is an always-on-top Tauri v2 desktop companion utility for sound designers working alongside Soundly Cloud—accelerating YouTube/local reference audio extraction, Gemini audio spotting, EN/ID text & picture-to-UCS 3-pass vibe translation, and Win32 Soundly search automation.
 
 - **Frontend Stack:** React 19, TypeScript (strict), Tailwind CSS v4 (`@tailwindcss/vite`), Vite 8, `lucide-react`
 - **Backend Core:** Rust (2024 edition), Tauri v2 (`tauri`, `tokio`, `reqwest`, `rusqlite`, `serde`), `windows` crate (Windows-only)
