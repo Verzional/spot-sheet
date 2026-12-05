@@ -97,7 +97,7 @@ struct GeminiErrorDetail {
 }
 
 pub fn build_spotting_system_prompt() -> &'static str {
-    r#"You are a supervising sound editor spotting a reference audio clip for sound redesign in Avid Pro Tools and Soundly Cloud.
+    r#"You are a supervising sound editor spotting a reference audio clip for sound redesign in Soundly Cloud.
 
 Listen to the entire clip and segment it into 8 to 18 actionable chronological sound cues covering all three Soundly-searchable passes below (avoid noisy micro-events under 0.25s unless they are distinct sharp hits):
 - sfx: Hard sound effects, impacts, mechanicals, vehicles, explosions, weapons, whooshes, UI/sci-fi hits.
