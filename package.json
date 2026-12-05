@@ -16,7 +16,6 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@crabnebula/tauri-plugin-drag": "^2.1.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "~2.12.5",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",

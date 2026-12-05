@@ -1,7 +1,6 @@
 import {
   type FormEvent,
   type JSX,
-  type MouseEvent,
   useCallback,
   useEffect,
   useRef,
@@ -11,61 +10,42 @@ import {
   CheckCircle2,
   Download,
   Film,
-  GripVertical,
   Link2,
   Loader2,
   Upload,
 } from "lucide-react";
 import {
   getLatestProject,
-  onFileDrop,
   onPrepProgress,
   prepLocalFile,
   prepYoutubeClip,
-  startNativeFileDrag,
 } from "@/lib/tauri";
 import type { PrepProgress, ProjectData } from "@/types/cue";
 import type { ToastVariant } from "@/components/Toast";
 
 export interface MediaPrepCardProps {
   project: ProjectData | null;
+  droppedMedia?: { path: string; nonce: number } | null;
+  dropHover?: boolean;
   onProjectReady: (project: ProjectData) => void;
   onNotify: (message: string, variant?: ToastVariant) => void;
 }
 
-const SUPPORTED_VIDEO_RE = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
-
 export function MediaPrepCard({
   project,
+  droppedMedia = null,
+  dropHover = false,
   onProjectReady,
   onNotify,
 }: MediaPrepCardProps): JSX.Element {
   const [urlInput, setUrlInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [dragHover, setDragHover] = useState(false);
   const [progress, setProgress] = useState<PrepProgress | null>(null);
   const busyRef = useRef(false);
-  const internalDragRef = useRef(false);
-  const dragResetTimerRef = useRef<number | null>(null);
-  const activeProjectPathsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
-
-  useEffect(() => {
-    activeProjectPathsRef.current = project
-      ? new Set([project.video_pt_path, project.ref_wav_path, project.ai_mp3_path])
-      : new Set();
-  }, [project]);
-
-  useEffect(() => {
-    return () => {
-      if (dragResetTimerRef.current !== null) {
-        window.clearTimeout(dragResetTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -134,47 +114,11 @@ export function MediaPrepCard({
   );
 
   useEffect(() => {
-    let mounted = true;
-    let unlisten: (() => void) | null = null;
-
-    void onFileDrop({
-      onHoverChange: (hovering) => {
-        if (!mounted) {
-          return;
-        }
-        setDragHover(internalDragRef.current ? false : hovering);
-      },
-      onDrop: (paths) => {
-        if (!mounted || busyRef.current) {
-          return;
-        }
-        if (
-          internalDragRef.current ||
-          (paths.length > 0 &&
-            paths.every((candidate) => activeProjectPathsRef.current.has(candidate)))
-        ) {
-          return;
-        }
-        const mediaFile = paths.find((candidate) => SUPPORTED_VIDEO_RE.test(candidate));
-        if (!mediaFile) {
-          onNotify("Drop a video file (.mp4, .mov, .mkv, .webm).", "error");
-          return;
-        }
-        void runLocalPrep(mediaFile);
-      },
-    }).then((fn) => {
-      if (mounted) {
-        unlisten = fn;
-      } else {
-        fn();
-      }
-    });
-
-    return () => {
-      mounted = false;
-      unlisten?.();
-    };
-  }, [onNotify, runLocalPrep]);
+    if (!droppedMedia) {
+      return;
+    }
+    void runLocalPrep(droppedMedia.path);
+  }, [droppedMedia, runLocalPrep]);
 
   const handleYoutubeSubmit = async (
     event: FormEvent<HTMLFormElement>,
@@ -211,37 +155,13 @@ export function MediaPrepCard({
     }
   };
 
-  const handleStartDrag = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || busy || !project) {
-      return;
-    }
-    event.preventDefault();
-    if (dragResetTimerRef.current !== null) {
-      window.clearTimeout(dragResetTimerRef.current);
-      dragResetTimerRef.current = null;
-    }
-    internalDragRef.current = true;
-    setDragHover(false);
-
-    void startNativeFileDrag([project.video_pt_path, project.ref_wav_path])
-      .catch(() => {
-        onNotify("Couldn't drag files.", "error");
-      })
-      .finally(() => {
-        dragResetTimerRef.current = window.setTimeout(() => {
-          internalDragRef.current = false;
-          dragResetTimerRef.current = null;
-        }, 150);
-      });
-  };
-
   const progressPercent = progress?.percent ?? (busy ? 35 : 0);
 
   return (
     <section
       aria-label="Media prep"
       className={`shrink-0 rounded-xl border px-3 pt-2 pb-2.5 transition-colors ${
-        dragHover
+        dropHover
           ? "border-layer-hit bg-layer-hit/10"
           : "border-studio-border bg-studio-surface"
       }`}
@@ -255,7 +175,7 @@ export function MediaPrepCard({
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-studio-subtle">
           <Upload className="h-3 w-3" />
-          Drop MP4/MOV
+          Drop video/audio
         </span>
       </div>
 
@@ -275,7 +195,7 @@ export function MediaPrepCard({
         <button
           type="submit"
           disabled={busy || urlInput.trim().length === 0}
-          aria-label="Prep YouTube clip for Pro Tools"
+          aria-label="Prep YouTube clip"
           className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-layer-hit px-2.5 text-xs font-semibold text-studio-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-layer-hit"
         >
           {busy ? (
@@ -305,46 +225,17 @@ export function MediaPrepCard({
       )}
 
       {project && (
-        <div className="mt-2.5 border-t border-studio-border pt-2">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span
-              title={project.title}
-              className="truncate text-[11px] font-medium text-studio-text"
-            >
-              {project.title}
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-status-online">
-              <CheckCircle2 className="h-3 w-3" />
-              Ready
-            </span>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={busy ? -1 : 0}
-            aria-disabled={busy}
-            aria-label="Drag DNxHR MOV and 48k WAV onto Pro Tools timeline"
-            onMouseDown={handleStartDrag}
-            title="Click and drag directly onto Avid Pro Tools timeline"
-            className={`flex items-center justify-between gap-2 rounded-lg border border-dashed px-2.5 py-2 transition-colors ${
-              busy
-                ? "cursor-not-allowed border-studio-border bg-studio-canvas/50 opacity-50"
-                : "cursor-grab border-layer-hit/45 bg-studio-canvas hover:border-layer-hit hover:bg-studio-elevated active:cursor-grabbing"
-            }`}
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-studio-border pt-2">
+          <span
+            title={project.title}
+            className="truncate text-[11px] font-medium text-studio-text"
           >
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-studio-text">
-              <GripVertical className="h-3.5 w-3.5 shrink-0 text-layer-hit" />
-              <span className="truncate">Drag to Pro Tools</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1 font-mono text-[10px]">
-              <span className="rounded bg-layer-hit/15 px-1.5 py-0.5 text-layer-hit">
-                MOV
-              </span>
-              <span className="rounded bg-layer-body/15 px-1.5 py-0.5 text-layer-body">
-                WAV
-              </span>
-            </div>
-          </div>
+            {project.title}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-status-online">
+            <CheckCircle2 className="h-3 w-3" />
+            Ready
+          </span>
         </div>
       )}
     </section>

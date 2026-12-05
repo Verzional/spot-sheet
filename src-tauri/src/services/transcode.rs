@@ -11,7 +11,9 @@ use crate::models::{PrepProgress, PrepStage};
 
 pub const EVENT_PREP_PROGRESS: &str = "prep-progress";
 
-const ALLOWED_MEDIA_EXTENSIONS: &[&str] = &["mp4", "mov", "mkv", "webm", "m4v", "avi"];
+const ALLOWED_MEDIA_EXTENSIONS: &[&str] = &[
+    "mp4", "mov", "mkv", "webm", "m4v", "avi", "wav", "mp3", "m4a", "flac", "ogg", "aac",
+];
 
 pub struct TranscodeArtifacts {
     pub id: String,
@@ -235,7 +237,7 @@ pub fn validate_local_media_path(file_path: &str) -> Result<PathBuf, String> {
 
     if !ALLOWED_MEDIA_EXTENSIONS.contains(&ext.as_str()) {
         return Err(format!(
-            "Unsupported media format '.{ext}'. Use .mp4, .mov, .mkv, .webm, .m4v, or .avi."
+            "Unsupported media format '.{ext}'. Use a supported video or audio file."
         ));
     }
 
@@ -279,36 +281,22 @@ pub fn compute_local_source_key(path: &Path) -> Result<(String, String), String>
     Ok((format!("file:{}", &digest[..12]), title))
 }
 
-pub fn parse_r_frame_rate(raw: &str) -> Result<String, String> {
-    let first_line = raw
+fn summarize_stderr(stderr: &str) -> String {
+    stderr
         .lines()
+        .rev()
         .map(str::trim)
         .find(|line| !line.is_empty())
-        .ok_or_else(|| "ffprobe did not report a video frame rate.".to_string())?;
+        .unwrap_or("unknown process error")
+        .to_string()
+}
 
-    if let Some((num_str, den_str)) = first_line.split_once('/') {
-        let num: u64 = num_str
-            .trim()
-            .parse()
-            .map_err(|_| format!("Invalid rational frame rate numerator: '{first_line}'"))?;
-        let den: u64 = den_str
-            .trim()
-            .parse()
-            .map_err(|_| format!("Invalid rational frame rate denominator: '{first_line}'"))?;
-        if num == 0 || den == 0 {
-            return Err(format!("Zero frame rate reported by ffprobe: '{first_line}'"));
-        }
-        return Ok(format!("{num}/{den}"));
+pub fn is_inside_projects_dir(candidate: &Path, app_data_dir: &Path) -> bool {
+    let projects_root = app_data_dir.join("projects");
+    match (fs::canonicalize(candidate), fs::canonicalize(&projects_root)) {
+        (Ok(cand), Ok(root)) => cand.starts_with(&root),
+        _ => candidate.starts_with(&projects_root),
     }
-
-    let fps: f64 = first_line
-        .parse()
-        .map_err(|_| format!("Unrecognized frame rate reported by ffprobe: '{first_line}'"))?;
-    if !fps.is_finite() || fps <= 0.0 {
-        return Err(format!("Invalid numeric frame rate reported by ffprobe: '{first_line}'"));
-    }
-
-    Ok(first_line.to_string())
 }
 
 async fn run_tool(app: &AppHandle, tool: &str, args: &[String]) -> Result<ToolOutput, String> {
@@ -346,49 +334,6 @@ async fn run_tool(app: &AppHandle, tool: &str, args: &[String]) -> Result<ToolOu
         stdout: String::from_utf8_lossy(&output.stdout).to_string(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
     })
-}
-
-fn summarize_stderr(stderr: &str) -> String {
-    stderr
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or("unknown process error")
-        .to_string()
-}
-
-pub fn is_inside_projects_dir(candidate: &Path, app_data_dir: &Path) -> bool {
-    let projects_root = app_data_dir.join("projects");
-    match (fs::canonicalize(candidate), fs::canonicalize(&projects_root)) {
-        (Ok(cand), Ok(root)) => cand.starts_with(&root),
-        _ => candidate.starts_with(&projects_root),
-    }
-}
-
-async fn probe_frame_rate(app: &AppHandle, input_path: &Path) -> Result<String, String> {
-    let input_str = input_path.to_string_lossy().to_string();
-    let args = vec![
-        "-v".to_string(),
-        "error".to_string(),
-        "-select_streams".to_string(),
-        "v:0".to_string(),
-        "-show_entries".to_string(),
-        "stream=r_frame_rate".to_string(),
-        "-of".to_string(),
-        "default=noprint_wrappers=1:nokey=1".to_string(),
-        input_str,
-    ];
-
-    let output = run_tool(app, "ffprobe", &args).await?;
-    if !output.success {
-        return Err(format!(
-            "ffprobe failed to inspect video stream: {}",
-            summarize_stderr(&output.stderr)
-        ));
-    }
-
-    parse_r_frame_rate(&output.stdout)
 }
 
 async fn probe_has_audio_stream(app: &AppHandle, input_path: &Path) -> Result<bool, String> {
@@ -430,61 +375,25 @@ async fn run_ffmpeg_checked(app: &AppHandle, label: &str, args: Vec<String>) -> 
     Ok(())
 }
 
-async fn transcode_media_bundle(
+async fn extract_reference_audio(
     app: &AppHandle,
     input_path: &Path,
     project_dir: &Path,
-) -> Result<(PathBuf, PathBuf, PathBuf), String> {
-    emit_progress(app, PrepStage::Probing, "Checking video frame rate...", Some(35));
-    let probed_fps = probe_frame_rate(app, input_path).await?;
+) -> Result<PathBuf, String> {
+    emit_progress(app, PrepStage::Probing, "Checking audio track...", Some(35));
     if !probe_has_audio_stream(app, input_path).await? {
-        return Err(
-            "This video has no audio track to extract or spot. Select a clip containing audio."
-                .to_string(),
-        );
+        return Err("This file has no audio track to spot.".to_string());
     }
 
     emit_progress(
         app,
         PrepStage::Transcoding,
-        "Converting video & audio for Pro Tools...",
-        Some(55),
+        "Extracting reference audio...",
+        Some(60),
     );
 
     let input_str = input_path.to_string_lossy().to_string();
-    let video_pt = project_dir.join("video_PT.mov");
-    let ref_wav = project_dir.join("ref_48k.wav");
     let ai_mp3 = project_dir.join("ai_input.mp3");
-
-    let video_args = vec![
-        "-y".to_string(),
-        "-i".to_string(),
-        input_str.clone(),
-        "-c:v".to_string(),
-        "dnxhd".to_string(),
-        "-profile:v".to_string(),
-        "dnxhr_lb".to_string(),
-        "-pix_fmt".to_string(),
-        "yuv422p".to_string(),
-        "-r".to_string(),
-        probed_fps,
-        "-fps_mode".to_string(),
-        "cfr".to_string(),
-        "-an".to_string(),
-        video_pt.to_string_lossy().to_string(),
-    ];
-
-    let wav_args = vec![
-        "-y".to_string(),
-        "-i".to_string(),
-        input_str.clone(),
-        "-vn".to_string(),
-        "-acodec".to_string(),
-        "pcm_s24le".to_string(),
-        "-ar".to_string(),
-        "48000".to_string(),
-        ref_wav.to_string_lossy().to_string(),
-    ];
 
     let mp3_args = vec![
         "-y".to_string(),
@@ -500,20 +409,12 @@ async fn transcode_media_bundle(
         ai_mp3.to_string_lossy().to_string(),
     ];
 
-    let result = tokio::try_join!(
-        run_ffmpeg_checked(app, "video_PT.mov", video_args),
-        run_ffmpeg_checked(app, "ref_48k.wav", wav_args),
-        run_ffmpeg_checked(app, "ai_input.mp3", mp3_args),
-    );
-
-    if let Err(err) = result {
-        let _ = fs::remove_file(&video_pt);
-        let _ = fs::remove_file(&ref_wav);
+    if let Err(err) = run_ffmpeg_checked(app, "ai_input.mp3", mp3_args).await {
         let _ = fs::remove_file(&ai_mp3);
         return Err(err);
     }
 
-    Ok((video_pt, ref_wav, ai_mp3))
+    Ok(ai_mp3)
 }
 
 pub fn classify_yt_dlp_error(stderr: &str) -> String {
@@ -566,38 +467,36 @@ pub async fn prep_youtube(
         _ => fallback_title.to_string(),
     };
 
-    let source_mp4 = project_dir.join("source.mp4");
-    let _ = fs::remove_file(&source_mp4);
+    let source_audio = project_dir.join("source.audio");
+    let _ = fs::remove_file(&source_audio);
 
     let download_args = vec![
         "-f".to_string(),
-        "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b".to_string(),
-        "--merge-output-format".to_string(),
-        "mp4".to_string(),
+        "bestaudio/best".to_string(),
         "--no-playlist".to_string(),
         "-o".to_string(),
-        source_mp4.to_string_lossy().to_string(),
+        source_audio.to_string_lossy().to_string(),
         "--".to_string(),
         canonical_url.to_string(),
     ];
 
     let dl_output = run_tool(app, "yt-dlp", &download_args).await?;
     if !dl_output.success {
-        let _ = fs::remove_file(&source_mp4);
+        let _ = fs::remove_file(&source_audio);
         return Err(classify_yt_dlp_error(&dl_output.stderr));
     }
 
-    let transcode_result = transcode_media_bundle(app, &source_mp4, &project_dir).await;
-    let _ = fs::remove_file(&source_mp4);
+    let extract_result = extract_reference_audio(app, &source_audio, &project_dir).await;
+    let _ = fs::remove_file(&source_audio);
 
-    let (video_pt, ref_wav, ai_mp3) = transcode_result?;
+    let ai_mp3 = extract_result?;
 
     Ok(TranscodeArtifacts {
         id,
         source_key: source_key.to_string(),
         title,
-        video_pt_path: video_pt.to_string_lossy().to_string(),
-        ref_wav_path: ref_wav.to_string_lossy().to_string(),
+        video_pt_path: String::new(),
+        ref_wav_path: String::new(),
         ai_mp3_path: ai_mp3.to_string_lossy().to_string(),
         created_at: current_unix_timestamp(),
     })
@@ -615,21 +514,21 @@ pub async fn prep_local(
     fs::create_dir_all(&project_dir)
         .map_err(|err| format!("Failed to create project directory: {err}"))?;
 
-    let (video_pt, ref_wav, ai_mp3) = transcode_media_bundle(app, input_path, &project_dir).await?;
+    let ai_mp3 = extract_reference_audio(app, input_path, &project_dir).await?;
 
     Ok(TranscodeArtifacts {
         id,
         source_key: source_key.to_string(),
         title: title.to_string(),
-        video_pt_path: video_pt.to_string_lossy().to_string(),
-        ref_wav_path: ref_wav.to_string_lossy().to_string(),
+        video_pt_path: String::new(),
+        ref_wav_path: String::new(),
         ai_mp3_path: ai_mp3.to_string_lossy().to_string(),
         created_at: current_unix_timestamp(),
     })
 }
 
-pub fn artifacts_exist_on_disk(video_pt: &str, ref_wav: &str, ai_mp3: &str) -> bool {
-    Path::new(video_pt).is_file() && Path::new(ref_wav).is_file() && Path::new(ai_mp3).is_file()
+pub fn artifacts_exist_on_disk(ai_mp3: &str) -> bool {
+    Path::new(ai_mp3).is_file()
 }
 
 pub fn remove_project_dir(app_data_dir: &Path, project_id: &str) -> Result<(), String> {
@@ -698,20 +597,6 @@ mod tests {
         assert!(normalize_youtube_url("--exec whoami").is_err());
         assert!(normalize_youtube_url("https://example.com/watch?v=dQw4w9WgXcQ").is_err());
         assert!(normalize_youtube_url("https://youtube.com/watch?v=short").is_err());
-    }
-
-    #[test]
-    fn parse_r_frame_rate_validates_rationals_and_rejects_invalid_values() {
-        assert_eq!(
-            parse_r_frame_rate("60000/1001\n").expect("ntsc 59.94"),
-            "60000/1001"
-        );
-        assert_eq!(parse_r_frame_rate("24/1").expect("24 fps"), "24/1");
-        assert_eq!(parse_r_frame_rate("29.97").expect("decimal fps"), "29.97");
-
-        assert!(parse_r_frame_rate("0/0").is_err());
-        assert!(parse_r_frame_rate("N/A").is_err());
-        assert!(parse_r_frame_rate("   ").is_err());
     }
 
     #[test]

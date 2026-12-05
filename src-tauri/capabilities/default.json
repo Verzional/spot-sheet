@@ -15,7 +15,6 @@
     "global-shortcut:allow-is-registered",
     "clipboard-manager:allow-write-text",
     "shell:allow-execute",
-    "drag:default",
     "updater:default",
     "process:allow-restart"
   ]

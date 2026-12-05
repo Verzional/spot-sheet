@@ -59,7 +59,7 @@ async fn spot_and_persist_project(
     transcode::emit_progress(
         app,
         PrepStage::Ready,
-        "Ready to drag to Pro Tools",
+        "Reference audio ready",
         Some(100),
     );
     Ok(project)
@@ -74,11 +74,7 @@ pub async fn prep_youtube_clip(
     let (source_key, canonical_url, fallback_title) = transcode::normalize_youtube_url(&url)?;
 
     if let Some(cached) = state.db.find_project_by_source_key(&source_key)?
-        && transcode::artifacts_exist_on_disk(
-            &cached.video_pt_path,
-            &cached.ref_wav_path,
-            &cached.ai_mp3_path,
-        )
+        && transcode::artifacts_exist_on_disk(&cached.ai_mp3_path)
     {
         let _ = state
             .db
@@ -127,11 +123,7 @@ pub async fn prep_local_file(
             .map_err(|err| format!("Failed to hash local media file: {err}"))??;
 
     if let Some(cached) = state.db.find_project_by_source_key(&source_key)?
-        && transcode::artifacts_exist_on_disk(
-            &cached.video_pt_path,
-            &cached.ref_wav_path,
-            &cached.ai_mp3_path,
-        )
+        && transcode::artifacts_exist_on_disk(&cached.ai_mp3_path)
     {
         let _ = state
             .db
@@ -161,11 +153,7 @@ pub fn get_latest_project(state: State<'_, AppState>) -> Result<Option<ProjectDa
     let Some(project) = state.db.get_latest_project()? else {
         return Ok(None);
     };
-    if transcode::artifacts_exist_on_disk(
-        &project.video_pt_path,
-        &project.ref_wav_path,
-        &project.ai_mp3_path,
-    ) {
+    if transcode::artifacts_exist_on_disk(&project.ai_mp3_path) {
         Ok(Some(project))
     } else {
         Ok(None)
@@ -185,11 +173,7 @@ pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<ProjectHistoryIte
             };
             let cue_count = project.cues.len();
             let completed_cue_count = project.cues.iter().filter(|cue| cue.completed).count();
-            let files_available = transcode::artifacts_exist_on_disk(
-                &project.video_pt_path,
-                &project.ref_wav_path,
-                &project.ai_mp3_path,
-            );
+            let files_available = transcode::artifacts_exist_on_disk(&project.ai_mp3_path);
             ProjectHistoryItem {
                 id: project.id,
                 source_key: project.source_key,
@@ -216,11 +200,7 @@ pub fn open_project(state: State<'_, AppState>, project_id: String) -> Result<Pr
         .db
         .find_project_by_id(pid)?
         .ok_or_else(|| format!("Project '{pid}' was not found."))?;
-    if !transcode::artifacts_exist_on_disk(
-        &project.video_pt_path,
-        &project.ref_wav_path,
-        &project.ai_mp3_path,
-    ) {
+    if !transcode::artifacts_exist_on_disk(&project.ai_mp3_path) {
         return Err("Project files were moved or deleted.".to_string());
     }
     state
