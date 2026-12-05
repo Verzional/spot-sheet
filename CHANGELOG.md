@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### Added
+- **vibe**: add Picture-to-Vibe (drag-and-drop, clipboard paste, or file picker) with automatic scene labeling
+- **vibe**: generate `SFX`, `Foley`, and `BG` Soundly tags in a single pass with multi-select pass filter chips and backward-compatible SQLite history
+- **history**: align Vibes history cards with Projects layout (compact pass badges, tag count, and timestamp)
+
+### Changed
+- **media**: switch Media Prep to fast audio-only extraction (`ai_input.mp3`), centralize drag-and-drop routing for video/audio/images, and remove Pro Tools drag export
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

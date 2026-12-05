@@ -40,7 +40,7 @@ function App(): JSX.Element {
   const [alwaysOnTop, setAlwaysOnTop] = useState(true);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [geminiModel, setGeminiModel] = useState<string>(DEFAULT_GEMINI_MODEL);
-  const [appVersion, setAppVersion] = useState<string>("0.4.0");
+  const [appVersion, setAppVersion] = useState<string>("0.5.0");
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
