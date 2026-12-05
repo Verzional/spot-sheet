@@ -28,7 +28,9 @@ import type {
   ProjectData,
   ProjectHistoryItem,
   VibeHistoryEntry,
-  VibeMode,
+  VibeLayers,
+  VibePass,
+  VibeResult,
 } from "@/types/cue";
 import type { ToastVariant } from "@/components/Toast";
 
@@ -44,20 +46,27 @@ export interface HistoryModalProps {
   onClose: () => void;
 }
 
-const VIBE_MODE_BADGE: Record<VibeMode, { label: string; badgeClass: string }> = {
-  sfx: {
+const VIBE_PASS_META: readonly {
+  key: VibePass;
+  label: string;
+  badgeClass: string;
+}[] = [
+  {
+    key: "sfx",
     label: "SFX",
     badgeClass: "bg-layer-hit/15 text-layer-hit",
   },
-  foley: {
+  {
+    key: "foley",
     label: "Foley",
     badgeClass: "bg-layer-body/15 text-layer-body",
   },
-  bg: {
+  {
+    key: "bg",
     label: "BG",
     badgeClass: "bg-layer-move/15 text-layer-move",
   },
-};
+];
 
 function formatRelativeTime(unixSeconds: number): string {
   if (!Number.isFinite(unixSeconds) || unixSeconds <= 0) {
@@ -85,12 +94,22 @@ function formatRelativeTime(unixSeconds: number): string {
   });
 }
 
-function summarizeVibePills(entry: VibeHistoryEntry): string[] {
+function countLayersTags(layers: VibeLayers): number {
+  return layers.transient.length + layers.body.length + layers.low_end.length;
+}
+
+function collectResultPills(results: VibeResult): string[] {
   return [
-    ...entry.layers.transient,
-    ...entry.layers.body,
-    ...entry.layers.low_end,
-  ].slice(0, 4);
+    ...results.sfx.transient,
+    ...results.sfx.body,
+    ...results.sfx.low_end,
+    ...results.foley.transient,
+    ...results.foley.body,
+    ...results.foley.low_end,
+    ...results.bg.transient,
+    ...results.bg.body,
+    ...results.bg.low_end,
+  ];
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
@@ -187,17 +206,20 @@ export function HistoryModal({
       return vibes;
     }
     return vibes.filter((entry) => {
-      if (
-        entry.prompt.toLowerCase().includes(normalizedQuery) ||
-        entry.mode.toLowerCase().includes(normalizedQuery)
-      ) {
+      if (entry.prompt.toLowerCase().includes(normalizedQuery)) {
         return true;
       }
-      return [
-        ...entry.layers.transient,
-        ...entry.layers.body,
-        ...entry.layers.low_end,
-      ].some((pill) => pill.toLowerCase().includes(normalizedQuery));
+      const matchesPass = VIBE_PASS_META.some(
+        (pass) =>
+          countLayersTags(entry.results[pass.key]) > 0 &&
+          pass.key.includes(normalizedQuery),
+      );
+      if (matchesPass) {
+        return true;
+      }
+      return collectResultPills(entry.results).some((pill) =>
+        pill.toLowerCase().includes(normalizedQuery),
+      );
     });
   }, [normalizedQuery, vibes]);
 
@@ -604,8 +626,10 @@ export function HistoryModal({
             </div>
           ) : (
             filteredVibes.map((entry) => {
-              const modeMeta = VIBE_MODE_BADGE[entry.mode];
-              const previewPills = summarizeVibePills(entry);
+              const activePasses = VIBE_PASS_META.filter(
+                (pass) => countLayersTags(entry.results[pass.key]) > 0,
+              );
+              const totalTags = collectResultPills(entry.results).length;
               const isDeleting = deletingVibeId === entry.id;
 
               return (
@@ -624,33 +648,28 @@ export function HistoryModal({
                       title={`Restore "${entry.prompt}"`}
                       className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-layer-body"
                     >
-                      <div className="flex items-center gap-1.5 text-[10px]">
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-semibold ${modeMeta.badgeClass}`}
-                        >
-                          {modeMeta.label}
-                        </span>
-                        <span className="text-studio-subtle">
-                          {formatRelativeTime(entry.created_at)}
-                        </span>
-                      </div>
-
-                      <p className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-studio-text">
+                      <p className="line-clamp-2 text-xs font-medium leading-snug text-studio-text">
                         {entry.prompt}
                       </p>
 
-                      {previewPills.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {previewPills.map((pill) => (
-                            <span
-                              key={pill}
-                              className="max-w-full truncate rounded border border-studio-border bg-studio-surface px-1.5 py-0.5 text-[10px] text-studio-muted"
-                            >
-                              {pill}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                        {activePasses.map((pass) => (
+                          <span
+                            key={pass.key}
+                            className={`rounded px-1.5 py-0.5 font-semibold ${pass.badgeClass}`}
+                          >
+                            {pass.label}
+                          </span>
+                        ))}
+
+                        <span className="font-mono text-studio-subtle">
+                          {totalTags} {totalTags === 1 ? "tag" : "tags"}
+                        </span>
+
+                        <span className="text-studio-subtle">
+                          · {formatRelativeTime(entry.created_at)}
+                        </span>
+                      </div>
                     </button>
 
                     <button
